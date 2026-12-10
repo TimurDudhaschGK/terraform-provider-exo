@@ -130,6 +130,38 @@ func (r *emailAddressPolicyResource) Create(ctx context.Context, req resource.Cr
 		}
 		readEmailAddressPolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-EmailAddressPolicy: the configured attributes that New-EmailAddressPolicy does not accept.
+	{
+		created := &plan // the object as New-EmailAddressPolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetEmailAddressPolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.ForceUpgrade.IsNull() && !plan.ForceUpgrade.IsUnknown() && !plan.ForceUpgrade.Equal(state.ForceUpgrade) {
+			if !plan.ForceUpgrade.IsUnknown() {
+				sp.ForceUpgrade = plan.ForceUpgrade.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetEmailAddressPolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-EmailAddressPolicy after New-EmailAddressPolicy failed", "The object was created, but its settings that only Set-EmailAddressPolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.ForceUpgrade.IsUnknown() && !cfg.ForceUpgrade.IsNull() && !cfg.ForceUpgrade.Equal(state.ForceUpgrade) {
+					prev, want := reflected, cfg.ForceUpgrade.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["ForceUpgrade"] == nil || getBool(obj, "ForceUpgrade") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-EmailAddressPolicy after Set-EmailAddressPolicy failed", "The object was created and Set-EmailAddressPolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

@@ -73,4 +73,4 @@ require (
 	software.sslmate.com/src/go-pkcs12 v0.7.3 // indirect
 )
 
-replace github.com/terraprovider/tf-msadmin => github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210132412-0c7bcd45024f
+replace github.com/terraprovider/tf-msadmin => github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210133109-e9fac6af42f3

@@ -130,6 +130,34 @@ func (r *partnerApplicationResource) Create(ctx context.Context, req resource.Cr
 		}
 		readPartnerApplication(ctx, obj, &plan)
 	}
+	// Follow-up Set-PartnerApplication: the configured attributes that New-PartnerApplication does not accept.
+	{
+		created := &plan // the object as New-PartnerApplication left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetPartnerApplicationParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.ActAsPermissions.IsNull() && !plan.ActAsPermissions.IsUnknown() && !plan.ActAsPermissions.Equal(state.ActAsPermissions) {
+			if v := toStringSlice(ctx, plan.ActAsPermissions, &resp.Diagnostics); len(v) > 0 {
+				sp.ActAsPermissions = append([]string{}, v...)
+			} else {
+				sp.ActAsPermissions = []string{}
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetPartnerApplication, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-PartnerApplication after New-PartnerApplication failed", "The object was created, but its settings that only Set-PartnerApplication accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-PartnerApplication after Set-PartnerApplication failed", "The object was created and Set-PartnerApplication succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

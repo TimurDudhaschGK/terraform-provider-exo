@@ -229,6 +229,10 @@ func buildResource(noun string, verbs map[string]spec.Cmdlet, byNoun map[string]
 		Members:           members,
 		Plural:            true, // also expose a list-all data source
 		SparseWrite:       true, // see sparseWrite
+		// New-* and Set-* take different parameters (New-Mailbox has no
+		// -HiddenFromAddressListsEnabled, -EmailAddresses, -GrantSendOnBehalfTo): the
+		// attributes only Set-* accepts are written by a follow-up call in Create.
+		SetAfterCreate: true,
 	}, true, ""
 }
 

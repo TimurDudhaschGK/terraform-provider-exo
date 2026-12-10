@@ -122,6 +122,46 @@ func (r *secOpsOverridePolicyResource) Create(ctx context.Context, req resource.
 		}
 		readSecOpsOverridePolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-SecOpsOverridePolicy: the configured attributes that New-SecOpsOverridePolicy does not accept.
+	{
+		created := &plan // the object as New-SecOpsOverridePolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetSecOpsOverridePolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.AddSentTo.IsNull() && !plan.AddSentTo.IsUnknown() && !plan.AddSentTo.Equal(state.AddSentTo) {
+			if v := toStringSlice(ctx, plan.AddSentTo, &resp.Diagnostics); len(v) > 0 {
+				sp.AddSentTo = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.AddSentTo, &resp.Diagnostics); len(rm) > 0 {
+					sp.AddSentToDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if !config.RemoveSentTo.IsNull() && !plan.RemoveSentTo.IsUnknown() && !plan.RemoveSentTo.Equal(state.RemoveSentTo) {
+			if v := toStringSlice(ctx, plan.RemoveSentTo, &resp.Diagnostics); len(v) > 0 {
+				sp.RemoveSentTo = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.RemoveSentTo, &resp.Diagnostics); len(rm) > 0 {
+					sp.RemoveSentToDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetSecOpsOverridePolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-SecOpsOverridePolicy after New-SecOpsOverridePolicy failed", "The object was created, but its settings that only Set-SecOpsOverridePolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-SecOpsOverridePolicy after Set-SecOpsOverridePolicy failed", "The object was created and Set-SecOpsOverridePolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

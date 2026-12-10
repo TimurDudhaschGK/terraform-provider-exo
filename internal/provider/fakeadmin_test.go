@@ -23,6 +23,17 @@ type fakeCall struct {
 type fakeAdminAPI struct {
 	mu    sync.Mutex
 	calls []fakeCall
+	fail  map[string]string
+}
+
+// FailCmdlet makes every later call of cmdlet fail with HTTP 400 and message.
+func (f *fakeAdminAPI) FailCmdlet(cmdlet, message string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail == nil {
+		f.fail = map[string]string{}
+	}
+	f.fail[cmdlet] = message
 }
 
 func (f *fakeAdminAPI) Calls() []fakeCall {
@@ -49,7 +60,14 @@ func newFakeClient(t *testing.T, respond func(cmdlet string, params map[string]a
 		in := body.CmdletInput
 		fake.mu.Lock()
 		fake.calls = append(fake.calls, fakeCall{in.CmdletName, in.Parameters})
+		message, failed := fake.fail[in.CmdletName]
 		fake.mu.Unlock()
+		if failed {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "BadRequest", "message": message}})
+			return
+		}
 		value := respond(in.CmdletName, in.Parameters)
 		if value == nil {
 			value = []map[string]any{}
