@@ -282,6 +282,9 @@ func (r *distributionGroupResource) Create(ctx context.Context, req resource.Cre
 	if v := config.Type.ValueString(); v != "" {
 		p.Type = objectParam(v)
 	}
+	if mem := toStringSlice(ctx, plan.Members, &resp.Diagnostics); len(mem) > 0 {
+		p.Members = mem
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -302,16 +305,6 @@ func (r *distributionGroupResource) Create(ctx context.Context, req resource.Cre
 			return
 		}
 		readDistributionGroup(ctx, obj, &plan)
-	}
-	if mem := toStringSlice(ctx, cfg.Members, &resp.Diagnostics); len(mem) > 0 {
-		if merr := resourcex.RetryWrite(ctx, consistency.Config{}, func(ctx context.Context) error {
-			_, e := r.client.EXO.UpdateDistributionGroupMember(ctx, exo.UpdateDistributionGroupMemberParams{Identity: ident, Members: mem})
-			return e
-		}, isNotFound); merr != nil {
-			resp.Diagnostics.AddError("Update-DistributionGroupMember failed", merr.Error())
-			return
-		}
-		readDistributionGroupMembers(ctx, r.client.EXO, ident, &plan)
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -344,6 +337,7 @@ func (r *distributionGroupResource) Update(ctx context.Context, req resource.Upd
 	id := r.identityOf(state)
 	sp := exo.SetDistributionGroupParams{}
 	sp.Identity = id
+	sp.BypassSecurityGroupManagerCheck = types.BoolValue(true).ValueBoolPointer()
 	var cur *distributionGroupModel
 	curRead := false
 	current := func() *distributionGroupModel {
@@ -856,7 +850,7 @@ func (r *distributionGroupResource) Update(ctx context.Context, req resource.Upd
 	if !plan.Members.Equal(state.Members) {
 		mem := toStringSlice(ctx, plan.Members, &resp.Diagnostics)
 		if merr := resourcex.RetryWrite(ctx, consistency.Config{}, func(ctx context.Context) error {
-			_, e := r.client.EXO.UpdateDistributionGroupMember(ctx, exo.UpdateDistributionGroupMemberParams{Identity: id, Members: mem})
+			_, e := r.client.EXO.UpdateDistributionGroupMember(ctx, exo.UpdateDistributionGroupMemberParams{Identity: id, Members: mem, BypassSecurityGroupManagerCheck: types.BoolValue(true).ValueBoolPointer()})
 			return e
 		}, isNotFound); merr != nil {
 			resp.Diagnostics.AddError("Update-DistributionGroupMember failed", merr.Error())
@@ -874,7 +868,7 @@ func (r *distributionGroupResource) Delete(ctx context.Context, req resource.Del
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.EXO.RemoveDistributionGroup(ctx, exo.RemoveDistributionGroupParams{Identity: r.identityOf(state)}); err != nil {
+	if _, err := r.client.EXO.RemoveDistributionGroup(ctx, exo.RemoveDistributionGroupParams{Identity: r.identityOf(state), BypassSecurityGroupManagerCheck: types.BoolValue(true).ValueBoolPointer()}); err != nil {
 		if !isNotFound(err) {
 			resp.Diagnostics.AddError("Remove-DistributionGroup failed", err.Error())
 		}

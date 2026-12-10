@@ -113,6 +113,9 @@ func (r *roleGroupResource) Create(ctx context.Context, req resource.CreateReque
 	if !config.WellKnownObject.IsNull() {
 		p.WellKnownObject = plan.WellKnownObject.ValueString()
 	}
+	if mem := toStringSlice(ctx, plan.Members, &resp.Diagnostics); len(mem) > 0 {
+		p.Members = mem
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -133,16 +136,6 @@ func (r *roleGroupResource) Create(ctx context.Context, req resource.CreateReque
 			return
 		}
 		readRoleGroup(ctx, obj, &plan)
-	}
-	if mem := toStringSlice(ctx, cfg.Members, &resp.Diagnostics); len(mem) > 0 {
-		if merr := resourcex.RetryWrite(ctx, consistency.Config{}, func(ctx context.Context) error {
-			_, e := r.client.EXO.UpdateRoleGroupMember(ctx, exo.UpdateRoleGroupMemberParams{Identity: ident, Members: mem})
-			return e
-		}, isNotFound); merr != nil {
-			resp.Diagnostics.AddError("Update-RoleGroupMember failed", merr.Error())
-			return
-		}
-		readRoleGroupMembers(ctx, r.client.EXO, ident, &plan)
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -175,6 +168,7 @@ func (r *roleGroupResource) Update(ctx context.Context, req resource.UpdateReque
 	id := r.identityOf(state)
 	sp := exo.SetRoleGroupParams{}
 	sp.Identity = id
+	sp.BypassSecurityGroupManagerCheck = types.BoolValue(true).ValueBoolPointer()
 	var cur *roleGroupModel
 	curRead := false
 	current := func() *roleGroupModel {
@@ -231,7 +225,7 @@ func (r *roleGroupResource) Update(ctx context.Context, req resource.UpdateReque
 	if !plan.Members.Equal(state.Members) {
 		mem := toStringSlice(ctx, plan.Members, &resp.Diagnostics)
 		if merr := resourcex.RetryWrite(ctx, consistency.Config{}, func(ctx context.Context) error {
-			_, e := r.client.EXO.UpdateRoleGroupMember(ctx, exo.UpdateRoleGroupMemberParams{Identity: id, Members: mem})
+			_, e := r.client.EXO.UpdateRoleGroupMember(ctx, exo.UpdateRoleGroupMemberParams{Identity: id, Members: mem, BypassSecurityGroupManagerCheck: types.BoolValue(true).ValueBoolPointer()})
 			return e
 		}, isNotFound); merr != nil {
 			resp.Diagnostics.AddError("Update-RoleGroupMember failed", merr.Error())
@@ -249,7 +243,7 @@ func (r *roleGroupResource) Delete(ctx context.Context, req resource.DeleteReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.EXO.RemoveRoleGroup(ctx, exo.RemoveRoleGroupParams{Identity: r.identityOf(state)}); err != nil {
+	if _, err := r.client.EXO.RemoveRoleGroup(ctx, exo.RemoveRoleGroupParams{Identity: r.identityOf(state), BypassSecurityGroupManagerCheck: types.BoolValue(true).ValueBoolPointer()}); err != nil {
 		if !isNotFound(err) {
 			resp.Diagnostics.AddError("Remove-RoleGroup failed", err.Error())
 		}
