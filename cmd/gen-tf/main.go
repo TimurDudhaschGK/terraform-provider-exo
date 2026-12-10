@@ -295,23 +295,59 @@ func memberCollection(noun string, byNoun map[string]map[string]spec.Cmdlet) *ge
 	if !paramSet(get)["Identity"] || !paramSet(upd)["Identity"] || !paramSet(upd)["Members"] {
 		return nil
 	}
+	// New-<Noun> -Members creates the object with its members in one call. A
+	// separate Update-<Noun>Member after New can fail (see adminSwitches) and
+	// would then leave an object behind that is missing from state.
+	createField := ""
+	if firstParam("Members", byNoun[noun]["New"]).Kind() == spec.KindList {
+		createField = "Members"
+	}
 	return &genframework.MemberCollection{
-		TFName:        "members",
-		Field:         "Members",
-		Description:   fmt.Sprintf("Members of the %s, managed via %s.", noun, upd.Cmdlet),
-		ReadMethod:    goName(get.Cmdlet),
-		ReadParams:    goName(get.Cmdlet) + "Params",
-		UpdateMethod:  goName(upd.Cmdlet),
-		UpdateParams:  goName(upd.Cmdlet) + "Params",
-		IdentityField: "Identity",
-		MembersField:  "Members",
-		ReadKeys:      []string{"PrimarySmtpAddress", "Name", "Identity"},
+		TFName:         "members",
+		Field:          "Members",
+		Description:    fmt.Sprintf("Members of the %s, managed via %s.", noun, upd.Cmdlet),
+		ReadMethod:     goName(get.Cmdlet),
+		ReadParams:     goName(get.Cmdlet) + "Params",
+		UpdateMethod:   goName(upd.Cmdlet),
+		UpdateParams:   goName(upd.Cmdlet) + "Params",
+		IdentityField:  "Identity",
+		MembersField:   "Members",
+		ReadKeys:       []string{"PrimarySmtpAddress", "Name", "Identity"},
+		UpdateSwitches: adminSwitches(upd),
+		CreateField:    createField,
 	}
 }
 
 func op(c spec.Cmdlet, identityField string) genframework.Op {
 	m := goName(c.Cmdlet)
-	return genframework.Op{Method: m, Params: m + "Params", IdentityField: identityField}
+	return genframework.Op{Method: m, Params: m + "Params", IdentityField: identityField, Switches: adminSwitches(c)}
+}
+
+// adminSwitchParams are switches the provider sends with every call of a cmdlet
+// that has them. They are no setting of the object (skipParams keeps them out of
+// the schema) but lift a check that an administrator may lift.
+//
+// BypassSecurityGroupManagerCheck: Exchange lets only a manager of a group
+// (ManagedBy) change or remove it and replace its members. An app-only caller
+// is never a manager, and a group it creates has an empty ManagedBy, so without
+// the switch Set-, Remove- and Update-<Noun>Member fail with
+// OperationRequiresGroupManagerException on a group the provider itself created.
+var adminSwitchParams = []string{"BypassSecurityGroupManagerCheck"}
+
+// adminSwitches returns the adminSwitchParams that c has.
+func adminSwitches(c spec.Cmdlet) []genframework.Switch {
+	var out []genframework.Switch
+	for _, name := range adminSwitchParams {
+		if !paramSet(c)[name] {
+			continue
+		}
+		p := firstParam(name, c)
+		if k := p.Kind(); k != spec.KindSwitch && k != spec.KindBool {
+			continue
+		}
+		out = append(out, genframework.Switch{Field: exportName(name), Pointer: isPointer(p)})
+	}
+	return out
 }
 
 // jsonObjectNouns are Get-only nouns (Get, no Set/New) that take an -Identity and
@@ -443,8 +479,8 @@ func buildConfigResource(noun string, verbs map[string]spec.Cmdlet) (genframewor
 		TFName:      pascalToSnake(noun),
 		Description: fmt.Sprintf("Manages the %s configuration via %s.", noun, setc.Cmdlet),
 		Attributes:  attrs,
-		Read:        genframework.Op{Method: goName(getc.Cmdlet), Params: goName(getc.Cmdlet) + "Params", IdentityField: readID},
-		Update:      genframework.Op{Method: goName(setc.Cmdlet), Params: goName(setc.Cmdlet) + "Params", IdentityField: updID},
+		Read:        op(getc, readID),
+		Update:      op(setc, updID),
 		Config:      true,
 		Singleton:   singleton,
 		Plural:      !singleton, // list-all makes sense only for per-object configs

@@ -96,6 +96,7 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	sp := exo.SetGroupParams{}
 	sp.Identity = plan.Identity.ValueString()
+	sp.BypassSecurityGroupManagerCheck = types.BoolValue(true).ValueBoolPointer()
 	var cur *groupModel
 	curRead := false
 	current := func() *groupModel {
@@ -202,6 +203,7 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	id := r.identityOf(state)
 	sp := exo.SetGroupParams{}
 	sp.Identity = id
+	sp.BypassSecurityGroupManagerCheck = types.BoolValue(true).ValueBoolPointer()
 	var cur *groupModel
 	curRead := false
 	current := func() *groupModel {
