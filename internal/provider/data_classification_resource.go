@@ -122,6 +122,38 @@ func (r *dataClassificationResource) Create(ctx context.Context, req resource.Cr
 		}
 		readDataClassification(ctx, obj, &plan)
 	}
+	// Follow-up Set-DataClassification: the configured attributes that New-DataClassification does not accept.
+	{
+		created := &plan // the object as New-DataClassification left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetDataClassificationParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.IsDefault.IsNull() && !plan.IsDefault.IsUnknown() && !plan.IsDefault.Equal(state.IsDefault) {
+			if !plan.IsDefault.IsUnknown() {
+				sp.IsDefault = plan.IsDefault.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetDataClassification, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-DataClassification after New-DataClassification failed", "The object was created, but its settings that only Set-DataClassification accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.IsDefault.IsUnknown() && !cfg.IsDefault.IsNull() && !cfg.IsDefault.Equal(state.IsDefault) {
+					prev, want := reflected, cfg.IsDefault.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["IsDefault"] == nil || getBool(obj, "IsDefault") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-DataClassification after Set-DataClassification failed", "The object was created and Set-DataClassification succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

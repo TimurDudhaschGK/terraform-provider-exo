@@ -253,6 +253,30 @@ func (r *moveRequestResource) Create(ctx context.Context, req resource.CreateReq
 		}
 		readMoveRequest(ctx, obj, &plan)
 	}
+	// Follow-up Set-MoveRequest: the configured attributes that New-MoveRequest does not accept.
+	{
+		created := &plan // the object as New-MoveRequest left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetMoveRequestParams{}
+		sp.Identity = ident
+		followUp := false
+		if config.SkippedItemApprovalTime.ValueString() != "" && !plan.SkippedItemApprovalTime.IsUnknown() && !plan.SkippedItemApprovalTime.Equal(state.SkippedItemApprovalTime) {
+			sp.SkippedItemApprovalTime = objectParam(plan.SkippedItemApprovalTime.ValueString())
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetMoveRequest, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-MoveRequest after New-MoveRequest failed", "The object was created, but its settings that only Set-MoveRequest accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-MoveRequest after Set-MoveRequest failed", "The object was created and Set-MoveRequest succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

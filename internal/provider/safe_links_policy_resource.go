@@ -219,6 +219,30 @@ func (r *safeLinksPolicyResource) Create(ctx context.Context, req resource.Creat
 		}
 		readSafeLinksPolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-SafeLinksPolicy: the configured attributes that New-SafeLinksPolicy does not accept.
+	{
+		created := &plan // the object as New-SafeLinksPolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetSafeLinksPolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if config.LocalizedNotificationTextList.ValueString() != "" && !plan.LocalizedNotificationTextList.IsUnknown() && !plan.LocalizedNotificationTextList.Equal(state.LocalizedNotificationTextList) {
+			sp.LocalizedNotificationTextList = objectParam(plan.LocalizedNotificationTextList.ValueString())
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetSafeLinksPolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-SafeLinksPolicy after New-SafeLinksPolicy failed", "The object was created, but its settings that only Set-SafeLinksPolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-SafeLinksPolicy after Set-SafeLinksPolicy failed", "The object was created and Set-SafeLinksPolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

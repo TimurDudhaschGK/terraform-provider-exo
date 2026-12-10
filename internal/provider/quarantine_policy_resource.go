@@ -233,6 +233,38 @@ func (r *quarantinePolicyResource) Create(ctx context.Context, req resource.Crea
 		}
 		readQuarantinePolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-QuarantinePolicy: the configured attributes that New-QuarantinePolicy does not accept.
+	{
+		created := &plan // the object as New-QuarantinePolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetQuarantinePolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.IgnoreDehydratedFlag.IsNull() && !plan.IgnoreDehydratedFlag.IsUnknown() && !plan.IgnoreDehydratedFlag.Equal(state.IgnoreDehydratedFlag) {
+			if !plan.IgnoreDehydratedFlag.IsUnknown() {
+				sp.IgnoreDehydratedFlag = plan.IgnoreDehydratedFlag.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetQuarantinePolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-QuarantinePolicy after New-QuarantinePolicy failed", "The object was created, but its settings that only Set-QuarantinePolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.IgnoreDehydratedFlag.IsUnknown() && !cfg.IgnoreDehydratedFlag.IsNull() && !cfg.IgnoreDehydratedFlag.Equal(state.IgnoreDehydratedFlag) {
+					prev, want := reflected, cfg.IgnoreDehydratedFlag.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["IgnoreDehydratedFlag"] == nil || getBool(obj, "IgnoreDehydratedFlag") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-QuarantinePolicy after Set-QuarantinePolicy failed", "The object was created and Set-QuarantinePolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
