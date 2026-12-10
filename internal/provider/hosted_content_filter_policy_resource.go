@@ -422,6 +422,38 @@ func (r *hostedContentFilterPolicyResource) Create(ctx context.Context, req reso
 		}
 		readHostedContentFilterPolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-HostedContentFilterPolicy: the configured attributes that New-HostedContentFilterPolicy does not accept.
+	{
+		created := &plan // the object as New-HostedContentFilterPolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetHostedContentFilterPolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.MakeDefault.IsNull() && !plan.MakeDefault.IsUnknown() && !plan.MakeDefault.Equal(state.MakeDefault) {
+			if !plan.MakeDefault.IsUnknown() {
+				sp.MakeDefault = plan.MakeDefault.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetHostedContentFilterPolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-HostedContentFilterPolicy after New-HostedContentFilterPolicy failed", "The object was created, but its settings that only Set-HostedContentFilterPolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.MakeDefault.IsUnknown() && !cfg.MakeDefault.IsNull() && !cfg.MakeDefault.Equal(state.MakeDefault) {
+					prev, want := reflected, cfg.MakeDefault.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["MakeDefault"] == nil || getBool(obj, "MakeDefault") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-HostedContentFilterPolicy after Set-HostedContentFilterPolicy failed", "The object was created and Set-HostedContentFilterPolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

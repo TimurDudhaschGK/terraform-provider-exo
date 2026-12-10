@@ -134,6 +134,38 @@ func (r *hostedConnectionFilterPolicyResource) Create(ctx context.Context, req r
 		}
 		readHostedConnectionFilterPolicy(ctx, obj, &plan)
 	}
+	// Follow-up Set-HostedConnectionFilterPolicy: the configured attributes that New-HostedConnectionFilterPolicy does not accept.
+	{
+		created := &plan // the object as New-HostedConnectionFilterPolicy left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetHostedConnectionFilterPolicyParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.MakeDefault.IsNull() && !plan.MakeDefault.IsUnknown() && !plan.MakeDefault.Equal(state.MakeDefault) {
+			if !plan.MakeDefault.IsUnknown() {
+				sp.MakeDefault = plan.MakeDefault.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetHostedConnectionFilterPolicy, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-HostedConnectionFilterPolicy after New-HostedConnectionFilterPolicy failed", "The object was created, but its settings that only Set-HostedConnectionFilterPolicy accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.MakeDefault.IsUnknown() && !cfg.MakeDefault.IsNull() && !cfg.MakeDefault.Equal(state.MakeDefault) {
+					prev, want := reflected, cfg.MakeDefault.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["MakeDefault"] == nil || getBool(obj, "MakeDefault") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-HostedConnectionFilterPolicy after Set-HostedConnectionFilterPolicy failed", "The object was created and Set-HostedConnectionFilterPolicy succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

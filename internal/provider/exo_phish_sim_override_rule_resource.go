@@ -132,6 +132,66 @@ func (r *exoPhishSimOverrideRuleResource) Create(ctx context.Context, req resour
 		}
 		readExoPhishSimOverrideRule(ctx, obj, &plan)
 	}
+	// Follow-up Set-ExoPhishSimOverrideRule: the configured attributes that New-ExoPhishSimOverrideRule does not accept.
+	{
+		created := &plan // the object as New-ExoPhishSimOverrideRule left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetExoPhishSimOverrideRuleParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.AddDomains.IsNull() && !plan.AddDomains.IsUnknown() && !plan.AddDomains.Equal(state.AddDomains) {
+			if v := toStringSlice(ctx, plan.AddDomains, &resp.Diagnostics); len(v) > 0 {
+				sp.AddDomains = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.AddDomains, &resp.Diagnostics); len(rm) > 0 {
+					sp.AddDomainsDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if !config.AddSenderIpRanges.IsNull() && !plan.AddSenderIpRanges.IsUnknown() && !plan.AddSenderIpRanges.Equal(state.AddSenderIpRanges) {
+			if v := toStringSlice(ctx, plan.AddSenderIpRanges, &resp.Diagnostics); len(v) > 0 {
+				sp.AddSenderIpRanges = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.AddSenderIpRanges, &resp.Diagnostics); len(rm) > 0 {
+					sp.AddSenderIpRangesDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if !config.RemoveDomains.IsNull() && !plan.RemoveDomains.IsUnknown() && !plan.RemoveDomains.Equal(state.RemoveDomains) {
+			if v := toStringSlice(ctx, plan.RemoveDomains, &resp.Diagnostics); len(v) > 0 {
+				sp.RemoveDomains = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.RemoveDomains, &resp.Diagnostics); len(rm) > 0 {
+					sp.RemoveDomainsDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if !config.RemoveSenderIpRanges.IsNull() && !plan.RemoveSenderIpRanges.IsUnknown() && !plan.RemoveSenderIpRanges.Equal(state.RemoveSenderIpRanges) {
+			if v := toStringSlice(ctx, plan.RemoveSenderIpRanges, &resp.Diagnostics); len(v) > 0 {
+				sp.RemoveSenderIpRanges = append([]string{}, v...)
+			} else {
+				if rm := toStringSlice(ctx, state.RemoveSenderIpRanges, &resp.Diagnostics); len(rm) > 0 {
+					sp.RemoveSenderIpRangesDelta = listRemoveDelta(rm)
+				}
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetExoPhishSimOverrideRule, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-ExoPhishSimOverrideRule after New-ExoPhishSimOverrideRule failed", "The object was created, but its settings that only Set-ExoPhishSimOverrideRule accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-ExoPhishSimOverrideRule after Set-ExoPhishSimOverrideRule failed", "The object was created and Set-ExoPhishSimOverrideRule succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

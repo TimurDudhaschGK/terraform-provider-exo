@@ -72,3 +72,5 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	software.sslmate.com/src/go-pkcs12 v0.7.3 // indirect
 )
+
+replace github.com/terraprovider/tf-msadmin => github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210132433-da2673aba96e

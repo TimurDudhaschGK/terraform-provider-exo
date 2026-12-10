@@ -115,6 +115,38 @@ func (r *servicePrincipalResource) Create(ctx context.Context, req resource.Crea
 		}
 		readServicePrincipal(ctx, obj, &plan)
 	}
+	// Follow-up Set-ServicePrincipal: the configured attributes that New-ServicePrincipal does not accept.
+	{
+		created := &plan // the object as New-ServicePrincipal left it; read again below
+		state := *created
+		plan := cfg // the planned values
+		sp := exo.SetServicePrincipalParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.OverrideEnforceExoAppRbacPermissions.IsNull() && !plan.OverrideEnforceExoAppRbacPermissions.IsUnknown() && !plan.OverrideEnforceExoAppRbacPermissions.Equal(state.OverrideEnforceExoAppRbacPermissions) {
+			if !plan.OverrideEnforceExoAppRbacPermissions.IsUnknown() {
+				sp.OverrideEnforceExoAppRbacPermissions = plan.OverrideEnforceExoAppRbacPermissions.ValueBoolPointer()
+			}
+			followUp = true
+		}
+		if followUp && !resp.Diagnostics.HasError() {
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetServicePrincipal, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-ServicePrincipal after New-ServicePrincipal failed", "The object was created, but its settings that only Set-ServicePrincipal accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.OverrideEnforceExoAppRbacPermissions.IsUnknown() && !cfg.OverrideEnforceExoAppRbacPermissions.IsNull() && !cfg.OverrideEnforceExoAppRbacPermissions.Equal(state.OverrideEnforceExoAppRbacPermissions) {
+					prev, want := reflected, cfg.OverrideEnforceExoAppRbacPermissions.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["OverrideEnforceExoAppRbacPermissions"] == nil || getBool(obj, "OverrideEnforceExoAppRbacPermissions") == want)
+					}
+				}
+				var rd diag.Diagnostics
+				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
+					resp.Diagnostics.AddWarning("Get-ServicePrincipal after Set-ServicePrincipal failed", "The object was created and Set-ServicePrincipal succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
+				}
+			}
+		}
+	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
