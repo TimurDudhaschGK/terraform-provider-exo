@@ -174,7 +174,43 @@ func (r *retentionPolicyTagResource) Create(ctx context.Context, req resource.Cr
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-RetentionPolicyTag, before the object is read back: the configured attributes
+	// that New-RetentionPolicyTag does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetRetentionPolicyTagParams{}
+		sp.Identity = ident
+		followUp := false
+		var fd diag.Diagnostics
+		if config.LegacyManagedFolder.ValueString() != "" && !plan.LegacyManagedFolder.IsUnknown() {
+			sp.LegacyManagedFolder = objectParam(plan.LegacyManagedFolder.ValueString())
+			followUp = true
+		}
+		if config.Mailbox.ValueString() != "" && !plan.Mailbox.IsUnknown() {
+			sp.Mailbox = objectParam(plan.Mailbox.ValueString())
+			followUp = true
+		}
+		if !config.OptionalInMailbox.IsNull() && !plan.OptionalInMailbox.IsUnknown() {
+			sp.OptionalInMailbox = append([]string{}, toStringSlice(ctx, plan.OptionalInMailbox, &fd)...)
+			followUp = true
+		}
+		switch {
+		case fd.HasError():
+			for _, d := range fd.Errors() {
+				resp.Diagnostics.AddWarning("Set-RetentionPolicyTag after New-RetentionPolicyTag not sent", "The object was created, but a setting that only Set-RetentionPolicyTag accepts could not be converted, so none of them was applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+d.Summary()+": "+d.Detail())
+			}
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-RetentionPolicyTag after New-RetentionPolicyTag not sent", "New-RetentionPolicyTag returned no identity, so the settings that only Set-RetentionPolicyTag accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetRetentionPolicyTag, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-RetentionPolicyTag after New-RetentionPolicyTag failed", "The object was created, but its settings that only Set-RetentionPolicyTag accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{}, getString)
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -183,42 +219,6 @@ func (r *retentionPolicyTagResource) Create(ctx context.Context, req resource.Cr
 			return
 		}
 		readRetentionPolicyTag(ctx, obj, &plan)
-	}
-	// Follow-up Set-RetentionPolicyTag: the configured attributes that New-RetentionPolicyTag does not accept.
-	{
-		created := &plan // the object as New-RetentionPolicyTag left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetRetentionPolicyTagParams{}
-		sp.Identity = ident
-		followUp := false
-		if config.LegacyManagedFolder.ValueString() != "" && !plan.LegacyManagedFolder.IsUnknown() && !plan.LegacyManagedFolder.Equal(state.LegacyManagedFolder) {
-			sp.LegacyManagedFolder = objectParam(plan.LegacyManagedFolder.ValueString())
-			followUp = true
-		}
-		if config.Mailbox.ValueString() != "" && !plan.Mailbox.IsUnknown() && !plan.Mailbox.Equal(state.Mailbox) {
-			sp.Mailbox = objectParam(plan.Mailbox.ValueString())
-			followUp = true
-		}
-		if !config.OptionalInMailbox.IsNull() && !plan.OptionalInMailbox.IsUnknown() && !plan.OptionalInMailbox.Equal(state.OptionalInMailbox) {
-			if v := toStringSlice(ctx, plan.OptionalInMailbox, &resp.Diagnostics); len(v) > 0 {
-				sp.OptionalInMailbox = append([]string{}, v...)
-			} else {
-				sp.OptionalInMailbox = []string{}
-			}
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetRetentionPolicyTag, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-RetentionPolicyTag after New-RetentionPolicyTag failed", "The object was created, but its settings that only Set-RetentionPolicyTag accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-RetentionPolicyTag after Set-RetentionPolicyTag failed", "The object was created and Set-RetentionPolicyTag succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

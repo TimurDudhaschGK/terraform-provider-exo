@@ -162,7 +162,30 @@ func (r *reportScheduleResource) Create(ctx context.Context, req resource.Create
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "ScheduleId"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-ReportSchedule, before the object is read back: the configured attributes
+	// that New-ReportSchedule does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetReportScheduleParams{}
+		sp.Identity = ident
+		followUp := false
+		if config.ScheduleID.ValueString() != "" && !plan.ScheduleID.IsUnknown() {
+			sp.ScheduleID = objectParam(plan.ScheduleID.ValueString())
+			followUp = true
+		}
+		switch {
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-ReportSchedule after New-ReportSchedule not sent", "New-ReportSchedule returned no identity, so the settings that only Set-ReportSchedule accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetReportSchedule, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-ReportSchedule after New-ReportSchedule failed", "The object was created, but its settings that only Set-ReportSchedule accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{}, getString)
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -171,30 +194,6 @@ func (r *reportScheduleResource) Create(ctx context.Context, req resource.Create
 			return
 		}
 		readReportSchedule(ctx, obj, &plan)
-	}
-	// Follow-up Set-ReportSchedule: the configured attributes that New-ReportSchedule does not accept.
-	{
-		created := &plan // the object as New-ReportSchedule left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetReportScheduleParams{}
-		sp.Identity = ident
-		followUp := false
-		if config.ScheduleID.ValueString() != "" && !plan.ScheduleID.IsUnknown() && !plan.ScheduleID.Equal(state.ScheduleID) {
-			sp.ScheduleID = objectParam(plan.ScheduleID.ValueString())
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetReportSchedule, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-ReportSchedule after New-ReportSchedule failed", "The object was created, but its settings that only Set-ReportSchedule accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-ReportSchedule after Set-ReportSchedule failed", "The object was created and Set-ReportSchedule succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

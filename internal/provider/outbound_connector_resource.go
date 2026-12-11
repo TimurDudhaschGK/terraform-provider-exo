@@ -205,7 +205,51 @@ func (r *outboundConnectorResource) Create(ctx context.Context, req resource.Cre
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-OutboundConnector, before the object is read back: the configured attributes
+	// that New-OutboundConnector does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetOutboundConnectorParams{}
+		sp.Identity = ident
+		followUp := false
+		var fd diag.Diagnostics
+		if !config.IsValidated.IsNull() && !plan.IsValidated.IsUnknown() {
+			if !plan.IsValidated.IsUnknown() {
+				sp.IsValidated = plan.IsValidated.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if config.LastValidationTimestamp.ValueString() != "" && !plan.LastValidationTimestamp.IsUnknown() {
+			sp.LastValidationTimestamp = objectParam(plan.LastValidationTimestamp.ValueString())
+			followUp = true
+		}
+		if !config.ValidationRecipients.IsNull() && !plan.ValidationRecipients.IsUnknown() {
+			sp.ValidationRecipients = append([]string{}, toStringSlice(ctx, plan.ValidationRecipients, &fd)...)
+			followUp = true
+		}
+		switch {
+		case fd.HasError():
+			for _, d := range fd.Errors() {
+				resp.Diagnostics.AddWarning("Set-OutboundConnector after New-OutboundConnector not sent", "The object was created, but a setting that only Set-OutboundConnector accepts could not be converted, so none of them was applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+d.Summary()+": "+d.Detail())
+			}
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-OutboundConnector after New-OutboundConnector not sent", "New-OutboundConnector returned no identity, so the settings that only Set-OutboundConnector accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetOutboundConnector, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-OutboundConnector after New-OutboundConnector failed", "The object was created, but its settings that only Set-OutboundConnector accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.IsValidated.IsUnknown() && !cfg.IsValidated.IsNull() {
+					prev, want := reflected, cfg.IsValidated.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["IsValidated"] == nil || getBool(obj, "IsValidated") == want)
+					}
+				}
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -214,50 +258,6 @@ func (r *outboundConnectorResource) Create(ctx context.Context, req resource.Cre
 			return
 		}
 		readOutboundConnector(ctx, obj, &plan)
-	}
-	// Follow-up Set-OutboundConnector: the configured attributes that New-OutboundConnector does not accept.
-	{
-		created := &plan // the object as New-OutboundConnector left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetOutboundConnectorParams{}
-		sp.Identity = ident
-		followUp := false
-		if !config.IsValidated.IsNull() && !plan.IsValidated.IsUnknown() && !plan.IsValidated.Equal(state.IsValidated) {
-			if !plan.IsValidated.IsUnknown() {
-				sp.IsValidated = plan.IsValidated.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if config.LastValidationTimestamp.ValueString() != "" && !plan.LastValidationTimestamp.IsUnknown() && !plan.LastValidationTimestamp.Equal(state.LastValidationTimestamp) {
-			sp.LastValidationTimestamp = objectParam(plan.LastValidationTimestamp.ValueString())
-			followUp = true
-		}
-		if !config.ValidationRecipients.IsNull() && !plan.ValidationRecipients.IsUnknown() && !plan.ValidationRecipients.Equal(state.ValidationRecipients) {
-			if v := toStringSlice(ctx, plan.ValidationRecipients, &resp.Diagnostics); len(v) > 0 {
-				sp.ValidationRecipients = append([]string{}, v...)
-			} else {
-				sp.ValidationRecipients = []string{}
-			}
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetOutboundConnector, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-OutboundConnector after New-OutboundConnector failed", "The object was created, but its settings that only Set-OutboundConnector accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
-				if !cfg.IsValidated.IsUnknown() && !cfg.IsValidated.IsNull() && !cfg.IsValidated.Equal(state.IsValidated) {
-					prev, want := reflected, cfg.IsValidated.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["IsValidated"] == nil || getBool(obj, "IsValidated") == want)
-					}
-				}
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-OutboundConnector after Set-OutboundConnector failed", "The object was created and Set-OutboundConnector succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

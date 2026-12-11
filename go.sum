@@ -6,8 +6,8 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
-github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210133109-e9fac6af42f3 h1:DksxIyxdOjc88AeL5mFAcx9vZVd2GH21pHcw1pC4Y/k=
-github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210133109-e9fac6af42f3/go.mod h1:iUjOK/P4F9Nxh1pbirjTTp2AIzCpIIWVFf42wGXHOCY=
+github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210171318-7e989ef3aff6 h1:PEnrHjFUzRz4zpU0gfhimnpYIT5UW8puK9PMYmcFHNY=
+github.com/TimurDudhaschGK/tf-msadmin v0.13.2-0.20261210171318-7e989ef3aff6/go.mod h1:iUjOK/P4F9Nxh1pbirjTTp2AIzCpIIWVFf42wGXHOCY=
 github.com/agext/levenshtein v1.2.3 h1:YB2fHEn0UJagG8T1rrWknE3ZQzWM06O8AMAatNn7lmo=
 github.com/agext/levenshtein v1.2.3/go.mod h1:JEDfjyjHDjOF/1e4FlBE/PkbqA9OfWu2ki2W0IB5558=
 github.com/apparentlymart/go-textseg/v12 v12.0.0/go.mod h1:S/4uRK2UtaQttw1GenVJEynmyUenKwP++x/+DdGV/Ec=

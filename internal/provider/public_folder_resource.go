@@ -119,7 +119,74 @@ func (r *publicFolderResource) Create(ctx context.Context, req resource.CreateRe
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-PublicFolder, before the object is read back: the configured attributes
+	// that New-PublicFolder does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetPublicFolderParams{}
+		sp.Identity = ident
+		followUp := false
+		if config.AgeLimit.ValueString() != "" && !plan.AgeLimit.IsUnknown() {
+			sp.AgeLimit = objectParam(plan.AgeLimit.ValueString())
+			followUp = true
+		}
+		if config.IssueWarningQuota.ValueString() != "" && !plan.IssueWarningQuota.IsUnknown() {
+			sp.IssueWarningQuota = objectParam(plan.IssueWarningQuota.ValueString())
+			followUp = true
+		}
+		if !config.MailEnabled.IsNull() && !plan.MailEnabled.IsUnknown() {
+			if !plan.MailEnabled.IsUnknown() {
+				sp.MailEnabled = plan.MailEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if config.MailRecipientGuid.ValueString() != "" && !plan.MailRecipientGuid.IsUnknown() {
+			sp.MailRecipientGuid = objectParam(plan.MailRecipientGuid.ValueString())
+			followUp = true
+		}
+		if config.MaxItemSize.ValueString() != "" && !plan.MaxItemSize.IsUnknown() {
+			sp.MaxItemSize = objectParam(plan.MaxItemSize.ValueString())
+			followUp = true
+		}
+		if !config.PerUserReadStateEnabled.IsNull() && !plan.PerUserReadStateEnabled.IsUnknown() {
+			if !plan.PerUserReadStateEnabled.IsUnknown() {
+				sp.PerUserReadStateEnabled = plan.PerUserReadStateEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if config.ProhibitPostQuota.ValueString() != "" && !plan.ProhibitPostQuota.IsUnknown() {
+			sp.ProhibitPostQuota = objectParam(plan.ProhibitPostQuota.ValueString())
+			followUp = true
+		}
+		if config.RetainDeletedItemsFor.ValueString() != "" && !plan.RetainDeletedItemsFor.IsUnknown() {
+			sp.RetainDeletedItemsFor = objectParam(plan.RetainDeletedItemsFor.ValueString())
+			followUp = true
+		}
+		switch {
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-PublicFolder after New-PublicFolder not sent", "New-PublicFolder returned no identity, so the settings that only Set-PublicFolder accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetPublicFolder, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-PublicFolder after New-PublicFolder failed", "The object was created, but its settings that only Set-PublicFolder accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.MailEnabled.IsUnknown() && !cfg.MailEnabled.IsNull() {
+					prev, want := reflected, cfg.MailEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["MailEnabled"] == nil || getBool(obj, "MailEnabled") == want)
+					}
+				}
+				if !cfg.PerUserReadStateEnabled.IsUnknown() && !cfg.PerUserReadStateEnabled.IsNull() {
+					prev, want := reflected, cfg.PerUserReadStateEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["PerUserReadStateEnabled"] == nil || getBool(obj, "PerUserReadStateEnabled") == want)
+					}
+				}
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -128,74 +195,6 @@ func (r *publicFolderResource) Create(ctx context.Context, req resource.CreateRe
 			return
 		}
 		readPublicFolder(ctx, obj, &plan)
-	}
-	// Follow-up Set-PublicFolder: the configured attributes that New-PublicFolder does not accept.
-	{
-		created := &plan // the object as New-PublicFolder left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetPublicFolderParams{}
-		sp.Identity = ident
-		followUp := false
-		if config.AgeLimit.ValueString() != "" && !plan.AgeLimit.IsUnknown() && !plan.AgeLimit.Equal(state.AgeLimit) {
-			sp.AgeLimit = objectParam(plan.AgeLimit.ValueString())
-			followUp = true
-		}
-		if config.IssueWarningQuota.ValueString() != "" && !plan.IssueWarningQuota.IsUnknown() && !plan.IssueWarningQuota.Equal(state.IssueWarningQuota) {
-			sp.IssueWarningQuota = objectParam(plan.IssueWarningQuota.ValueString())
-			followUp = true
-		}
-		if !config.MailEnabled.IsNull() && !plan.MailEnabled.IsUnknown() && !plan.MailEnabled.Equal(state.MailEnabled) {
-			if !plan.MailEnabled.IsUnknown() {
-				sp.MailEnabled = plan.MailEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if config.MailRecipientGuid.ValueString() != "" && !plan.MailRecipientGuid.IsUnknown() && !plan.MailRecipientGuid.Equal(state.MailRecipientGuid) {
-			sp.MailRecipientGuid = objectParam(plan.MailRecipientGuid.ValueString())
-			followUp = true
-		}
-		if config.MaxItemSize.ValueString() != "" && !plan.MaxItemSize.IsUnknown() && !plan.MaxItemSize.Equal(state.MaxItemSize) {
-			sp.MaxItemSize = objectParam(plan.MaxItemSize.ValueString())
-			followUp = true
-		}
-		if !config.PerUserReadStateEnabled.IsNull() && !plan.PerUserReadStateEnabled.IsUnknown() && !plan.PerUserReadStateEnabled.Equal(state.PerUserReadStateEnabled) {
-			if !plan.PerUserReadStateEnabled.IsUnknown() {
-				sp.PerUserReadStateEnabled = plan.PerUserReadStateEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if config.ProhibitPostQuota.ValueString() != "" && !plan.ProhibitPostQuota.IsUnknown() && !plan.ProhibitPostQuota.Equal(state.ProhibitPostQuota) {
-			sp.ProhibitPostQuota = objectParam(plan.ProhibitPostQuota.ValueString())
-			followUp = true
-		}
-		if config.RetainDeletedItemsFor.ValueString() != "" && !plan.RetainDeletedItemsFor.IsUnknown() && !plan.RetainDeletedItemsFor.Equal(state.RetainDeletedItemsFor) {
-			sp.RetainDeletedItemsFor = objectParam(plan.RetainDeletedItemsFor.ValueString())
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetPublicFolder, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-PublicFolder after New-PublicFolder failed", "The object was created, but its settings that only Set-PublicFolder accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
-				if !cfg.MailEnabled.IsUnknown() && !cfg.MailEnabled.IsNull() && !cfg.MailEnabled.Equal(state.MailEnabled) {
-					prev, want := reflected, cfg.MailEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["MailEnabled"] == nil || getBool(obj, "MailEnabled") == want)
-					}
-				}
-				if !cfg.PerUserReadStateEnabled.IsUnknown() && !cfg.PerUserReadStateEnabled.IsNull() && !cfg.PerUserReadStateEnabled.Equal(state.PerUserReadStateEnabled) {
-					prev, want := reflected, cfg.PerUserReadStateEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["PerUserReadStateEnabled"] == nil || getBool(obj, "PerUserReadStateEnabled") == want)
-					}
-				}
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-PublicFolder after Set-PublicFolder failed", "The object was created and Set-PublicFolder succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

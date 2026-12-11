@@ -150,9 +150,26 @@ func TestMailboxCreateAppliesSetOnlyAttributes(t *testing.T) {
 	}
 }
 
-// Without a configured Set-only attribute, or when New-Mailbox already left
-// the configured value, there is no second call.
+// Without a configured Set-only attribute there is no second call.
 func TestMailboxCreateSkipsSetWithoutSetOnlyAttributes(t *testing.T) {
+	c, fake := newFakeClient(t, fakeMailbox())
+	resp := runCreate(t, &mailboxResource{client: c}, map[string]attr.Value{
+		"name":         types.StringValue("example-shared"),
+		"display_name": types.StringValue("Example Shared"),
+		"shared":       types.BoolValue(true),
+	})
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 0 {
+		t.Fatal(resp.Diagnostics)
+	}
+	if got := cmdlets(fake.Calls()); got != "New-Mailbox Get-Mailbox" {
+		t.Errorf("want New-Mailbox and one read, got %s", got)
+	}
+}
+
+// A configured Set-only attribute is sent before the object is read, also
+// when New-Mailbox already left the configured value: nothing is read yet to
+// compare with.
+func TestMailboxCreateSendsConfiguredValuesBeforeTheRead(t *testing.T) {
 	c, fake := newFakeClient(t, fakeMailbox())
 	resp := runCreate(t, &mailboxResource{client: c}, map[string]attr.Value{
 		"name":                              types.StringValue("example-shared"),
@@ -164,8 +181,12 @@ func TestMailboxCreateSkipsSetWithoutSetOnlyAttributes(t *testing.T) {
 	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 0 {
 		t.Fatal(resp.Diagnostics)
 	}
-	if got := cmdlets(fake.Calls()); strings.Contains(got, "Set-Mailbox") {
-		t.Errorf("unexpected Set-Mailbox: %s", got)
+	calls := fake.Calls()
+	if got := cmdlets(calls); !strings.HasPrefix(got, "New-Mailbox Set-Mailbox Get-Mailbox") || strings.Count(got, "Set-Mailbox") != 1 {
+		t.Fatalf("want New, one Set, then the read, got %s", got)
+	}
+	if set := calls[1].Params; set["AccountDisabled"] != true || set["HiddenFromAddressListsEnabled"] != false {
+		t.Errorf("Set-Mailbox params: %v", set)
 	}
 }
 

@@ -499,7 +499,74 @@ func (r *migrationBatchResource) Create(ctx context.Context, req resource.Create
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-MigrationBatch, before the object is read back: the configured attributes
+	// that New-MigrationBatch does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetMigrationBatchParams{}
+		sp.Identity = ident
+		followUp := false
+		if !config.AddUsers.IsNull() && !plan.AddUsers.IsUnknown() {
+			if !plan.AddUsers.IsUnknown() {
+				sp.AddUsers = plan.AddUsers.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.ApproveSkippedItems.IsNull() && !plan.ApproveSkippedItems.IsUnknown() {
+			if !plan.ApproveSkippedItems.IsUnknown() {
+				sp.ApproveSkippedItems = plan.ApproveSkippedItems.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.SyncNow.IsNull() && !plan.SyncNow.IsUnknown() {
+			if !plan.SyncNow.IsUnknown() {
+				sp.SyncNow = plan.SyncNow.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.Update.IsNull() && !plan.Update.IsUnknown() {
+			if !plan.Update.IsUnknown() {
+				sp.Update = plan.Update.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		switch {
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-MigrationBatch after New-MigrationBatch not sent", "New-MigrationBatch returned no identity, so the settings that only Set-MigrationBatch accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetMigrationBatch, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-MigrationBatch after New-MigrationBatch failed", "The object was created, but its settings that only Set-MigrationBatch accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{}, getString)
+				if !cfg.AddUsers.IsUnknown() && !cfg.AddUsers.IsNull() {
+					prev, want := reflected, cfg.AddUsers.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["AddUsers"] == nil || getBool(obj, "AddUsers") == want)
+					}
+				}
+				if !cfg.ApproveSkippedItems.IsUnknown() && !cfg.ApproveSkippedItems.IsNull() {
+					prev, want := reflected, cfg.ApproveSkippedItems.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["ApproveSkippedItems"] == nil || getBool(obj, "ApproveSkippedItems") == want)
+					}
+				}
+				if !cfg.SyncNow.IsUnknown() && !cfg.SyncNow.IsNull() {
+					prev, want := reflected, cfg.SyncNow.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["SyncNow"] == nil || getBool(obj, "SyncNow") == want)
+					}
+				}
+				if !cfg.Update.IsUnknown() && !cfg.Update.IsNull() {
+					prev, want := reflected, cfg.Update.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["Update"] == nil || getBool(obj, "Update") == want)
+					}
+				}
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -508,74 +575,6 @@ func (r *migrationBatchResource) Create(ctx context.Context, req resource.Create
 			return
 		}
 		readMigrationBatch(ctx, obj, &plan)
-	}
-	// Follow-up Set-MigrationBatch: the configured attributes that New-MigrationBatch does not accept.
-	{
-		created := &plan // the object as New-MigrationBatch left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetMigrationBatchParams{}
-		sp.Identity = ident
-		followUp := false
-		if !config.AddUsers.IsNull() && !plan.AddUsers.IsUnknown() && !plan.AddUsers.Equal(state.AddUsers) {
-			if !plan.AddUsers.IsUnknown() {
-				sp.AddUsers = plan.AddUsers.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.ApproveSkippedItems.IsNull() && !plan.ApproveSkippedItems.IsUnknown() && !plan.ApproveSkippedItems.Equal(state.ApproveSkippedItems) {
-			if !plan.ApproveSkippedItems.IsUnknown() {
-				sp.ApproveSkippedItems = plan.ApproveSkippedItems.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.SyncNow.IsNull() && !plan.SyncNow.IsUnknown() && !plan.SyncNow.Equal(state.SyncNow) {
-			if !plan.SyncNow.IsUnknown() {
-				sp.SyncNow = plan.SyncNow.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.Update.IsNull() && !plan.Update.IsUnknown() && !plan.Update.Equal(state.Update) {
-			if !plan.Update.IsUnknown() {
-				sp.Update = plan.Update.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetMigrationBatch, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-MigrationBatch after New-MigrationBatch failed", "The object was created, but its settings that only Set-MigrationBatch accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{}, getString)
-				if !cfg.AddUsers.IsUnknown() && !cfg.AddUsers.IsNull() && !cfg.AddUsers.Equal(state.AddUsers) {
-					prev, want := reflected, cfg.AddUsers.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["AddUsers"] == nil || getBool(obj, "AddUsers") == want)
-					}
-				}
-				if !cfg.ApproveSkippedItems.IsUnknown() && !cfg.ApproveSkippedItems.IsNull() && !cfg.ApproveSkippedItems.Equal(state.ApproveSkippedItems) {
-					prev, want := reflected, cfg.ApproveSkippedItems.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["ApproveSkippedItems"] == nil || getBool(obj, "ApproveSkippedItems") == want)
-					}
-				}
-				if !cfg.SyncNow.IsUnknown() && !cfg.SyncNow.IsNull() && !cfg.SyncNow.Equal(state.SyncNow) {
-					prev, want := reflected, cfg.SyncNow.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["SyncNow"] == nil || getBool(obj, "SyncNow") == want)
-					}
-				}
-				if !cfg.Update.IsUnknown() && !cfg.Update.IsNull() && !cfg.Update.Equal(state.Update) {
-					prev, want := reflected, cfg.Update.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["Update"] == nil || getBool(obj, "Update") == want)
-					}
-				}
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-MigrationBatch after Set-MigrationBatch failed", "The object was created and Set-MigrationBatch succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

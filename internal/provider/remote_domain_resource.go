@@ -136,7 +136,225 @@ func (r *remoteDomainResource) Create(ctx context.Context, req resource.CreateRe
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
+	// Follow-up Set-RemoteDomain, before the object is read back: the configured attributes
+	// that New-RemoteDomain does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
+	{
+		sp := exo.SetRemoteDomainParams{}
+		sp.Identity = ident
+		followUp := false
+		if config.AllowedOOFType.ValueString() != "" && !plan.AllowedOOFType.IsUnknown() {
+			sp.AllowedOOFType = objectParam(plan.AllowedOOFType.ValueString())
+			followUp = true
+		}
+		if !config.AutoForwardEnabled.IsNull() && !plan.AutoForwardEnabled.IsUnknown() {
+			if !plan.AutoForwardEnabled.IsUnknown() {
+				sp.AutoForwardEnabled = plan.AutoForwardEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.AutoReplyEnabled.IsNull() && !plan.AutoReplyEnabled.IsUnknown() {
+			if !plan.AutoReplyEnabled.IsUnknown() {
+				sp.AutoReplyEnabled = plan.AutoReplyEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if config.ByteEncoderTypeFor7BitCharsets.ValueString() != "" && !plan.ByteEncoderTypeFor7BitCharsets.IsUnknown() {
+			sp.ByteEncoderTypeFor7BitCharsets = objectParam(plan.ByteEncoderTypeFor7BitCharsets.ValueString())
+			followUp = true
+		}
+		if !config.CharacterSet.IsNull() && !plan.CharacterSet.IsUnknown() {
+			sp.CharacterSet = plan.CharacterSet.ValueString()
+			followUp = true
+		}
+		if config.ContentType.ValueString() != "" && !plan.ContentType.IsUnknown() {
+			sp.ContentType = objectParam(plan.ContentType.ValueString())
+			followUp = true
+		}
+		if !config.DeliveryReportEnabled.IsNull() && !plan.DeliveryReportEnabled.IsUnknown() {
+			if !plan.DeliveryReportEnabled.IsUnknown() {
+				sp.DeliveryReportEnabled = plan.DeliveryReportEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.DisplaySenderName.IsNull() && !plan.DisplaySenderName.IsUnknown() {
+			if !plan.DisplaySenderName.IsUnknown() {
+				sp.DisplaySenderName = plan.DisplaySenderName.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.IsInternal.IsNull() && !plan.IsInternal.IsUnknown() {
+			if !plan.IsInternal.IsUnknown() {
+				sp.IsInternal = plan.IsInternal.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if config.LineWrapSize.ValueString() != "" && !plan.LineWrapSize.IsUnknown() {
+			sp.LineWrapSize = objectParam(plan.LineWrapSize.ValueString())
+			followUp = true
+		}
+		if !config.MeetingForwardNotificationEnabled.IsNull() && !plan.MeetingForwardNotificationEnabled.IsUnknown() {
+			if !plan.MeetingForwardNotificationEnabled.IsUnknown() {
+				sp.MeetingForwardNotificationEnabled = plan.MeetingForwardNotificationEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.NDRDiagnosticInfoEnabled.IsNull() && !plan.NDRDiagnosticInfoEnabled.IsUnknown() {
+			if !plan.NDRDiagnosticInfoEnabled.IsUnknown() {
+				sp.NDRDiagnosticInfoEnabled = plan.NDRDiagnosticInfoEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.NDREnabled.IsNull() && !plan.NDREnabled.IsUnknown() {
+			if !plan.NDREnabled.IsUnknown() {
+				sp.NDREnabled = plan.NDREnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.NonMimeCharacterSet.IsNull() && !plan.NonMimeCharacterSet.IsUnknown() {
+			sp.NonMimeCharacterSet = plan.NonMimeCharacterSet.ValueString()
+			followUp = true
+		}
+		if config.PreferredInternetCodePageForShiftJis.ValueString() != "" && !plan.PreferredInternetCodePageForShiftJis.IsUnknown() {
+			sp.PreferredInternetCodePageForShiftJis = objectParam(plan.PreferredInternetCodePageForShiftJis.ValueString())
+			followUp = true
+		}
+		if !config.RequiredCharsetCoverage.IsNull() && !plan.RequiredCharsetCoverage.IsUnknown() {
+			if !plan.RequiredCharsetCoverage.IsUnknown() {
+				sp.RequiredCharsetCoverage = plan.RequiredCharsetCoverage.ValueInt64Pointer()
+				followUp = true
+			}
+		}
+		if !config.TNEFEnabled.IsNull() && !plan.TNEFEnabled.IsUnknown() {
+			if !plan.TNEFEnabled.IsUnknown() {
+				sp.TNEFEnabled = plan.TNEFEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.TargetDeliveryDomain.IsNull() && !plan.TargetDeliveryDomain.IsUnknown() {
+			if !plan.TargetDeliveryDomain.IsUnknown() {
+				sp.TargetDeliveryDomain = plan.TargetDeliveryDomain.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.TrustedMailInboundEnabled.IsNull() && !plan.TrustedMailInboundEnabled.IsUnknown() {
+			if !plan.TrustedMailInboundEnabled.IsUnknown() {
+				sp.TrustedMailInboundEnabled = plan.TrustedMailInboundEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.TrustedMailOutboundEnabled.IsNull() && !plan.TrustedMailOutboundEnabled.IsUnknown() {
+			if !plan.TrustedMailOutboundEnabled.IsUnknown() {
+				sp.TrustedMailOutboundEnabled = plan.TrustedMailOutboundEnabled.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		if !config.UseSimpleDisplayName.IsNull() && !plan.UseSimpleDisplayName.IsUnknown() {
+			if !plan.UseSimpleDisplayName.IsUnknown() {
+				sp.UseSimpleDisplayName = plan.UseSimpleDisplayName.ValueBoolPointer()
+				followUp = true
+			}
+		}
+		switch {
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-RemoteDomain after New-RemoteDomain not sent", "New-RemoteDomain returned no identity, so the settings that only Set-RemoteDomain accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
+			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetRemoteDomain, sp, isNotFound); err != nil {
+				resp.Diagnostics.AddWarning("Set-RemoteDomain after New-RemoteDomain failed", "The object was created, but its settings that only Set-RemoteDomain accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
+			} else {
+				reflected = reconcile.ReflectsFields(map[string]types.String{
+					"CharacterSet":        cfg.CharacterSet,
+					"NonMimeCharacterSet": cfg.NonMimeCharacterSet,
+				}, getString)
+				if !cfg.AutoForwardEnabled.IsUnknown() && !cfg.AutoForwardEnabled.IsNull() {
+					prev, want := reflected, cfg.AutoForwardEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["AutoForwardEnabled"] == nil || getBool(obj, "AutoForwardEnabled") == want)
+					}
+				}
+				if !cfg.AutoReplyEnabled.IsUnknown() && !cfg.AutoReplyEnabled.IsNull() {
+					prev, want := reflected, cfg.AutoReplyEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["AutoReplyEnabled"] == nil || getBool(obj, "AutoReplyEnabled") == want)
+					}
+				}
+				if !cfg.DeliveryReportEnabled.IsUnknown() && !cfg.DeliveryReportEnabled.IsNull() {
+					prev, want := reflected, cfg.DeliveryReportEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["DeliveryReportEnabled"] == nil || getBool(obj, "DeliveryReportEnabled") == want)
+					}
+				}
+				if !cfg.DisplaySenderName.IsUnknown() && !cfg.DisplaySenderName.IsNull() {
+					prev, want := reflected, cfg.DisplaySenderName.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["DisplaySenderName"] == nil || getBool(obj, "DisplaySenderName") == want)
+					}
+				}
+				if !cfg.IsInternal.IsUnknown() && !cfg.IsInternal.IsNull() {
+					prev, want := reflected, cfg.IsInternal.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["IsInternal"] == nil || getBool(obj, "IsInternal") == want)
+					}
+				}
+				if !cfg.MeetingForwardNotificationEnabled.IsUnknown() && !cfg.MeetingForwardNotificationEnabled.IsNull() {
+					prev, want := reflected, cfg.MeetingForwardNotificationEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["MeetingForwardNotificationEnabled"] == nil || getBool(obj, "MeetingForwardNotificationEnabled") == want)
+					}
+				}
+				if !cfg.NDRDiagnosticInfoEnabled.IsUnknown() && !cfg.NDRDiagnosticInfoEnabled.IsNull() {
+					prev, want := reflected, cfg.NDRDiagnosticInfoEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["NDRDiagnosticInfoEnabled"] == nil || getBool(obj, "NDRDiagnosticInfoEnabled") == want)
+					}
+				}
+				if !cfg.NDREnabled.IsUnknown() && !cfg.NDREnabled.IsNull() {
+					prev, want := reflected, cfg.NDREnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["NDREnabled"] == nil || getBool(obj, "NDREnabled") == want)
+					}
+				}
+				if !cfg.RequiredCharsetCoverage.IsUnknown() && !cfg.RequiredCharsetCoverage.IsNull() {
+					prev, want := reflected, cfg.RequiredCharsetCoverage.ValueInt64()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["RequiredCharsetCoverage"] == nil || getInt(obj, "RequiredCharsetCoverage") == want)
+					}
+				}
+				if !cfg.TNEFEnabled.IsUnknown() && !cfg.TNEFEnabled.IsNull() {
+					prev, want := reflected, cfg.TNEFEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["TNEFEnabled"] == nil || getBool(obj, "TNEFEnabled") == want)
+					}
+				}
+				if !cfg.TargetDeliveryDomain.IsUnknown() && !cfg.TargetDeliveryDomain.IsNull() {
+					prev, want := reflected, cfg.TargetDeliveryDomain.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["TargetDeliveryDomain"] == nil || getBool(obj, "TargetDeliveryDomain") == want)
+					}
+				}
+				if !cfg.TrustedMailInboundEnabled.IsUnknown() && !cfg.TrustedMailInboundEnabled.IsNull() {
+					prev, want := reflected, cfg.TrustedMailInboundEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["TrustedMailInboundEnabled"] == nil || getBool(obj, "TrustedMailInboundEnabled") == want)
+					}
+				}
+				if !cfg.TrustedMailOutboundEnabled.IsUnknown() && !cfg.TrustedMailOutboundEnabled.IsNull() {
+					prev, want := reflected, cfg.TrustedMailOutboundEnabled.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["TrustedMailOutboundEnabled"] == nil || getBool(obj, "TrustedMailOutboundEnabled") == want)
+					}
+				}
+				if !cfg.UseSimpleDisplayName.IsUnknown() && !cfg.UseSimpleDisplayName.IsNull() {
+					prev, want := reflected, cfg.UseSimpleDisplayName.ValueBool()
+					reflected = func(obj map[string]any) bool {
+						return prev(obj) && (obj["UseSimpleDisplayName"] == nil || getBool(obj, "UseSimpleDisplayName") == want)
+					}
+				}
+			}
+		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -145,225 +363,6 @@ func (r *remoteDomainResource) Create(ctx context.Context, req resource.CreateRe
 			return
 		}
 		readRemoteDomain(ctx, obj, &plan)
-	}
-	// Follow-up Set-RemoteDomain: the configured attributes that New-RemoteDomain does not accept.
-	{
-		created := &plan // the object as New-RemoteDomain left it; read again below
-		state := *created
-		plan := cfg // the planned values
-		sp := exo.SetRemoteDomainParams{}
-		sp.Identity = ident
-		followUp := false
-		if config.AllowedOOFType.ValueString() != "" && !plan.AllowedOOFType.IsUnknown() && !plan.AllowedOOFType.Equal(state.AllowedOOFType) {
-			sp.AllowedOOFType = objectParam(plan.AllowedOOFType.ValueString())
-			followUp = true
-		}
-		if !config.AutoForwardEnabled.IsNull() && !plan.AutoForwardEnabled.IsUnknown() && !plan.AutoForwardEnabled.Equal(state.AutoForwardEnabled) {
-			if !plan.AutoForwardEnabled.IsUnknown() {
-				sp.AutoForwardEnabled = plan.AutoForwardEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.AutoReplyEnabled.IsNull() && !plan.AutoReplyEnabled.IsUnknown() && !plan.AutoReplyEnabled.Equal(state.AutoReplyEnabled) {
-			if !plan.AutoReplyEnabled.IsUnknown() {
-				sp.AutoReplyEnabled = plan.AutoReplyEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if config.ByteEncoderTypeFor7BitCharsets.ValueString() != "" && !plan.ByteEncoderTypeFor7BitCharsets.IsUnknown() && !plan.ByteEncoderTypeFor7BitCharsets.Equal(state.ByteEncoderTypeFor7BitCharsets) {
-			sp.ByteEncoderTypeFor7BitCharsets = objectParam(plan.ByteEncoderTypeFor7BitCharsets.ValueString())
-			followUp = true
-		}
-		if !config.CharacterSet.IsNull() && !plan.CharacterSet.IsUnknown() && !plan.CharacterSet.Equal(state.CharacterSet) {
-			sp.CharacterSet = plan.CharacterSet.ValueString()
-			followUp = true
-		}
-		if config.ContentType.ValueString() != "" && !plan.ContentType.IsUnknown() && !plan.ContentType.Equal(state.ContentType) {
-			sp.ContentType = objectParam(plan.ContentType.ValueString())
-			followUp = true
-		}
-		if !config.DeliveryReportEnabled.IsNull() && !plan.DeliveryReportEnabled.IsUnknown() && !plan.DeliveryReportEnabled.Equal(state.DeliveryReportEnabled) {
-			if !plan.DeliveryReportEnabled.IsUnknown() {
-				sp.DeliveryReportEnabled = plan.DeliveryReportEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.DisplaySenderName.IsNull() && !plan.DisplaySenderName.IsUnknown() && !plan.DisplaySenderName.Equal(state.DisplaySenderName) {
-			if !plan.DisplaySenderName.IsUnknown() {
-				sp.DisplaySenderName = plan.DisplaySenderName.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.IsInternal.IsNull() && !plan.IsInternal.IsUnknown() && !plan.IsInternal.Equal(state.IsInternal) {
-			if !plan.IsInternal.IsUnknown() {
-				sp.IsInternal = plan.IsInternal.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if config.LineWrapSize.ValueString() != "" && !plan.LineWrapSize.IsUnknown() && !plan.LineWrapSize.Equal(state.LineWrapSize) {
-			sp.LineWrapSize = objectParam(plan.LineWrapSize.ValueString())
-			followUp = true
-		}
-		if !config.MeetingForwardNotificationEnabled.IsNull() && !plan.MeetingForwardNotificationEnabled.IsUnknown() && !plan.MeetingForwardNotificationEnabled.Equal(state.MeetingForwardNotificationEnabled) {
-			if !plan.MeetingForwardNotificationEnabled.IsUnknown() {
-				sp.MeetingForwardNotificationEnabled = plan.MeetingForwardNotificationEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.NDRDiagnosticInfoEnabled.IsNull() && !plan.NDRDiagnosticInfoEnabled.IsUnknown() && !plan.NDRDiagnosticInfoEnabled.Equal(state.NDRDiagnosticInfoEnabled) {
-			if !plan.NDRDiagnosticInfoEnabled.IsUnknown() {
-				sp.NDRDiagnosticInfoEnabled = plan.NDRDiagnosticInfoEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.NDREnabled.IsNull() && !plan.NDREnabled.IsUnknown() && !plan.NDREnabled.Equal(state.NDREnabled) {
-			if !plan.NDREnabled.IsUnknown() {
-				sp.NDREnabled = plan.NDREnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.NonMimeCharacterSet.IsNull() && !plan.NonMimeCharacterSet.IsUnknown() && !plan.NonMimeCharacterSet.Equal(state.NonMimeCharacterSet) {
-			sp.NonMimeCharacterSet = plan.NonMimeCharacterSet.ValueString()
-			followUp = true
-		}
-		if config.PreferredInternetCodePageForShiftJis.ValueString() != "" && !plan.PreferredInternetCodePageForShiftJis.IsUnknown() && !plan.PreferredInternetCodePageForShiftJis.Equal(state.PreferredInternetCodePageForShiftJis) {
-			sp.PreferredInternetCodePageForShiftJis = objectParam(plan.PreferredInternetCodePageForShiftJis.ValueString())
-			followUp = true
-		}
-		if !config.RequiredCharsetCoverage.IsNull() && !plan.RequiredCharsetCoverage.IsUnknown() && !plan.RequiredCharsetCoverage.Equal(state.RequiredCharsetCoverage) {
-			if !plan.RequiredCharsetCoverage.IsUnknown() {
-				sp.RequiredCharsetCoverage = plan.RequiredCharsetCoverage.ValueInt64Pointer()
-			}
-			followUp = true
-		}
-		if !config.TNEFEnabled.IsNull() && !plan.TNEFEnabled.IsUnknown() && !plan.TNEFEnabled.Equal(state.TNEFEnabled) {
-			if !plan.TNEFEnabled.IsUnknown() {
-				sp.TNEFEnabled = plan.TNEFEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.TargetDeliveryDomain.IsNull() && !plan.TargetDeliveryDomain.IsUnknown() && !plan.TargetDeliveryDomain.Equal(state.TargetDeliveryDomain) {
-			if !plan.TargetDeliveryDomain.IsUnknown() {
-				sp.TargetDeliveryDomain = plan.TargetDeliveryDomain.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.TrustedMailInboundEnabled.IsNull() && !plan.TrustedMailInboundEnabled.IsUnknown() && !plan.TrustedMailInboundEnabled.Equal(state.TrustedMailInboundEnabled) {
-			if !plan.TrustedMailInboundEnabled.IsUnknown() {
-				sp.TrustedMailInboundEnabled = plan.TrustedMailInboundEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.TrustedMailOutboundEnabled.IsNull() && !plan.TrustedMailOutboundEnabled.IsUnknown() && !plan.TrustedMailOutboundEnabled.Equal(state.TrustedMailOutboundEnabled) {
-			if !plan.TrustedMailOutboundEnabled.IsUnknown() {
-				sp.TrustedMailOutboundEnabled = plan.TrustedMailOutboundEnabled.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if !config.UseSimpleDisplayName.IsNull() && !plan.UseSimpleDisplayName.IsUnknown() && !plan.UseSimpleDisplayName.Equal(state.UseSimpleDisplayName) {
-			if !plan.UseSimpleDisplayName.IsUnknown() {
-				sp.UseSimpleDisplayName = plan.UseSimpleDisplayName.ValueBoolPointer()
-			}
-			followUp = true
-		}
-		if followUp && !resp.Diagnostics.HasError() {
-			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetRemoteDomain, sp, isNotFound); err != nil {
-				resp.Diagnostics.AddWarning("Set-RemoteDomain after New-RemoteDomain failed", "The object was created, but its settings that only Set-RemoteDomain accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
-			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{
-					"CharacterSet":        cfg.CharacterSet,
-					"NonMimeCharacterSet": cfg.NonMimeCharacterSet,
-				}, getString)
-				if !cfg.AutoForwardEnabled.IsUnknown() && !cfg.AutoForwardEnabled.IsNull() && !cfg.AutoForwardEnabled.Equal(state.AutoForwardEnabled) {
-					prev, want := reflected, cfg.AutoForwardEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["AutoForwardEnabled"] == nil || getBool(obj, "AutoForwardEnabled") == want)
-					}
-				}
-				if !cfg.AutoReplyEnabled.IsUnknown() && !cfg.AutoReplyEnabled.IsNull() && !cfg.AutoReplyEnabled.Equal(state.AutoReplyEnabled) {
-					prev, want := reflected, cfg.AutoReplyEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["AutoReplyEnabled"] == nil || getBool(obj, "AutoReplyEnabled") == want)
-					}
-				}
-				if !cfg.DeliveryReportEnabled.IsUnknown() && !cfg.DeliveryReportEnabled.IsNull() && !cfg.DeliveryReportEnabled.Equal(state.DeliveryReportEnabled) {
-					prev, want := reflected, cfg.DeliveryReportEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["DeliveryReportEnabled"] == nil || getBool(obj, "DeliveryReportEnabled") == want)
-					}
-				}
-				if !cfg.DisplaySenderName.IsUnknown() && !cfg.DisplaySenderName.IsNull() && !cfg.DisplaySenderName.Equal(state.DisplaySenderName) {
-					prev, want := reflected, cfg.DisplaySenderName.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["DisplaySenderName"] == nil || getBool(obj, "DisplaySenderName") == want)
-					}
-				}
-				if !cfg.IsInternal.IsUnknown() && !cfg.IsInternal.IsNull() && !cfg.IsInternal.Equal(state.IsInternal) {
-					prev, want := reflected, cfg.IsInternal.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["IsInternal"] == nil || getBool(obj, "IsInternal") == want)
-					}
-				}
-				if !cfg.MeetingForwardNotificationEnabled.IsUnknown() && !cfg.MeetingForwardNotificationEnabled.IsNull() && !cfg.MeetingForwardNotificationEnabled.Equal(state.MeetingForwardNotificationEnabled) {
-					prev, want := reflected, cfg.MeetingForwardNotificationEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["MeetingForwardNotificationEnabled"] == nil || getBool(obj, "MeetingForwardNotificationEnabled") == want)
-					}
-				}
-				if !cfg.NDRDiagnosticInfoEnabled.IsUnknown() && !cfg.NDRDiagnosticInfoEnabled.IsNull() && !cfg.NDRDiagnosticInfoEnabled.Equal(state.NDRDiagnosticInfoEnabled) {
-					prev, want := reflected, cfg.NDRDiagnosticInfoEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["NDRDiagnosticInfoEnabled"] == nil || getBool(obj, "NDRDiagnosticInfoEnabled") == want)
-					}
-				}
-				if !cfg.NDREnabled.IsUnknown() && !cfg.NDREnabled.IsNull() && !cfg.NDREnabled.Equal(state.NDREnabled) {
-					prev, want := reflected, cfg.NDREnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["NDREnabled"] == nil || getBool(obj, "NDREnabled") == want)
-					}
-				}
-				if !cfg.RequiredCharsetCoverage.IsUnknown() && !cfg.RequiredCharsetCoverage.IsNull() && !cfg.RequiredCharsetCoverage.Equal(state.RequiredCharsetCoverage) {
-					prev, want := reflected, cfg.RequiredCharsetCoverage.ValueInt64()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["RequiredCharsetCoverage"] == nil || getInt(obj, "RequiredCharsetCoverage") == want)
-					}
-				}
-				if !cfg.TNEFEnabled.IsUnknown() && !cfg.TNEFEnabled.IsNull() && !cfg.TNEFEnabled.Equal(state.TNEFEnabled) {
-					prev, want := reflected, cfg.TNEFEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["TNEFEnabled"] == nil || getBool(obj, "TNEFEnabled") == want)
-					}
-				}
-				if !cfg.TargetDeliveryDomain.IsUnknown() && !cfg.TargetDeliveryDomain.IsNull() && !cfg.TargetDeliveryDomain.Equal(state.TargetDeliveryDomain) {
-					prev, want := reflected, cfg.TargetDeliveryDomain.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["TargetDeliveryDomain"] == nil || getBool(obj, "TargetDeliveryDomain") == want)
-					}
-				}
-				if !cfg.TrustedMailInboundEnabled.IsUnknown() && !cfg.TrustedMailInboundEnabled.IsNull() && !cfg.TrustedMailInboundEnabled.Equal(state.TrustedMailInboundEnabled) {
-					prev, want := reflected, cfg.TrustedMailInboundEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["TrustedMailInboundEnabled"] == nil || getBool(obj, "TrustedMailInboundEnabled") == want)
-					}
-				}
-				if !cfg.TrustedMailOutboundEnabled.IsUnknown() && !cfg.TrustedMailOutboundEnabled.IsNull() && !cfg.TrustedMailOutboundEnabled.Equal(state.TrustedMailOutboundEnabled) {
-					prev, want := reflected, cfg.TrustedMailOutboundEnabled.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["TrustedMailOutboundEnabled"] == nil || getBool(obj, "TrustedMailOutboundEnabled") == want)
-					}
-				}
-				if !cfg.UseSimpleDisplayName.IsUnknown() && !cfg.UseSimpleDisplayName.IsNull() && !cfg.UseSimpleDisplayName.Equal(state.UseSimpleDisplayName) {
-					prev, want := reflected, cfg.UseSimpleDisplayName.ValueBool()
-					reflected = func(obj map[string]any) bool {
-						return prev(obj) && (obj["UseSimpleDisplayName"] == nil || getBool(obj, "UseSimpleDisplayName") == want)
-					}
-				}
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-RemoteDomain after Set-RemoteDomain failed", "The object was created and Set-RemoteDomain succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
-			}
-		}
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

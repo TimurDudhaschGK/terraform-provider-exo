@@ -327,401 +327,323 @@ func (r *mailUserResource) Create(ctx context.Context, req resource.CreateReques
 	obj := firstObject(res.Value)
 	cfg := plan
 	ident := firstNonEmptyStr(getString(obj, "Identity"), getString(obj, "Guid"), getString(obj, "Name"))
-	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, nil) {
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		if obj == nil {
-			resp.Diagnostics.AddError("New-MailUser returned no object", "the cmdlet did not return the created object and it could not be read back")
-			return
-		}
-		readMailUser(ctx, obj, &plan)
-	}
-	// Follow-up Set-MailUser: the configured attributes that New-MailUser does not accept.
+	// Follow-up Set-MailUser, before the object is read back: the configured attributes
+	// that New-MailUser does not accept. The read below waits for what it wrote.
+	var reflected func(map[string]any) bool
 	{
-		created := &plan // the object as New-MailUser left it; read again below
-		state := *created
-		plan := cfg // the planned values
 		sp := exo.SetMailUserParams{}
 		sp.Identity = ident
 		followUp := false
-		if !config.AcceptMessagesOnlyFrom.IsNull() && !plan.AcceptMessagesOnlyFrom.IsUnknown() && !plan.AcceptMessagesOnlyFrom.Equal(state.AcceptMessagesOnlyFrom) {
-			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFrom, &resp.Diagnostics); len(v) > 0 {
+		var fd diag.Diagnostics
+		if !config.AcceptMessagesOnlyFrom.IsNull() && !plan.AcceptMessagesOnlyFrom.IsUnknown() {
+			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFrom, &fd); len(v) > 0 {
 				sp.AcceptMessagesOnlyFrom = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.AcceptMessagesOnlyFrom, &resp.Diagnostics); len(rm) > 0 {
-					sp.AcceptMessagesOnlyFromDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.AcceptMessagesOnlyFromDLMembers.IsNull() && !plan.AcceptMessagesOnlyFromDLMembers.IsUnknown() && !plan.AcceptMessagesOnlyFromDLMembers.Equal(state.AcceptMessagesOnlyFromDLMembers) {
-			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFromDLMembers, &resp.Diagnostics); len(v) > 0 {
+		if !config.AcceptMessagesOnlyFromDLMembers.IsNull() && !plan.AcceptMessagesOnlyFromDLMembers.IsUnknown() {
+			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFromDLMembers, &fd); len(v) > 0 {
 				sp.AcceptMessagesOnlyFromDLMembers = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.AcceptMessagesOnlyFromDLMembers, &resp.Diagnostics); len(rm) > 0 {
-					sp.AcceptMessagesOnlyFromDLMembersDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.AcceptMessagesOnlyFromSendersOrMembers.IsNull() && !plan.AcceptMessagesOnlyFromSendersOrMembers.IsUnknown() && !plan.AcceptMessagesOnlyFromSendersOrMembers.Equal(state.AcceptMessagesOnlyFromSendersOrMembers) {
-			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFromSendersOrMembers, &resp.Diagnostics); len(v) > 0 {
+		if !config.AcceptMessagesOnlyFromSendersOrMembers.IsNull() && !plan.AcceptMessagesOnlyFromSendersOrMembers.IsUnknown() {
+			if v := toStringSlice(ctx, plan.AcceptMessagesOnlyFromSendersOrMembers, &fd); len(v) > 0 {
 				sp.AcceptMessagesOnlyFromSendersOrMembers = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.AcceptMessagesOnlyFromSendersOrMembers, &resp.Diagnostics); len(rm) > 0 {
-					sp.AcceptMessagesOnlyFromSendersOrMembersDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ArchiveGuid.IsNull() && !plan.ArchiveGuid.IsUnknown() && !plan.ArchiveGuid.Equal(state.ArchiveGuid) {
+		if !config.ArchiveGuid.IsNull() && !plan.ArchiveGuid.IsUnknown() {
 			sp.ArchiveGuid = plan.ArchiveGuid.ValueString()
 			followUp = true
 		}
-		if !config.BypassModerationFromSendersOrMembers.IsNull() && !plan.BypassModerationFromSendersOrMembers.IsUnknown() && !plan.BypassModerationFromSendersOrMembers.Equal(state.BypassModerationFromSendersOrMembers) {
-			if v := toStringSlice(ctx, plan.BypassModerationFromSendersOrMembers, &resp.Diagnostics); len(v) > 0 {
+		if !config.BypassModerationFromSendersOrMembers.IsNull() && !plan.BypassModerationFromSendersOrMembers.IsUnknown() {
+			if v := toStringSlice(ctx, plan.BypassModerationFromSendersOrMembers, &fd); len(v) > 0 {
 				sp.BypassModerationFromSendersOrMembers = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.BypassModerationFromSendersOrMembers, &resp.Diagnostics); len(rm) > 0 {
-					sp.BypassModerationFromSendersOrMembersDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.CustomAttribute1.IsNull() && !plan.CustomAttribute1.IsUnknown() && !plan.CustomAttribute1.Equal(state.CustomAttribute1) {
+		if !config.CustomAttribute1.IsNull() && !plan.CustomAttribute1.IsUnknown() {
 			sp.CustomAttribute1 = plan.CustomAttribute1.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute10.IsNull() && !plan.CustomAttribute10.IsUnknown() && !plan.CustomAttribute10.Equal(state.CustomAttribute10) {
+		if !config.CustomAttribute10.IsNull() && !plan.CustomAttribute10.IsUnknown() {
 			sp.CustomAttribute10 = plan.CustomAttribute10.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute11.IsNull() && !plan.CustomAttribute11.IsUnknown() && !plan.CustomAttribute11.Equal(state.CustomAttribute11) {
+		if !config.CustomAttribute11.IsNull() && !plan.CustomAttribute11.IsUnknown() {
 			sp.CustomAttribute11 = plan.CustomAttribute11.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute12.IsNull() && !plan.CustomAttribute12.IsUnknown() && !plan.CustomAttribute12.Equal(state.CustomAttribute12) {
+		if !config.CustomAttribute12.IsNull() && !plan.CustomAttribute12.IsUnknown() {
 			sp.CustomAttribute12 = plan.CustomAttribute12.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute13.IsNull() && !plan.CustomAttribute13.IsUnknown() && !plan.CustomAttribute13.Equal(state.CustomAttribute13) {
+		if !config.CustomAttribute13.IsNull() && !plan.CustomAttribute13.IsUnknown() {
 			sp.CustomAttribute13 = plan.CustomAttribute13.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute14.IsNull() && !plan.CustomAttribute14.IsUnknown() && !plan.CustomAttribute14.Equal(state.CustomAttribute14) {
+		if !config.CustomAttribute14.IsNull() && !plan.CustomAttribute14.IsUnknown() {
 			sp.CustomAttribute14 = plan.CustomAttribute14.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute15.IsNull() && !plan.CustomAttribute15.IsUnknown() && !plan.CustomAttribute15.Equal(state.CustomAttribute15) {
+		if !config.CustomAttribute15.IsNull() && !plan.CustomAttribute15.IsUnknown() {
 			sp.CustomAttribute15 = plan.CustomAttribute15.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute2.IsNull() && !plan.CustomAttribute2.IsUnknown() && !plan.CustomAttribute2.Equal(state.CustomAttribute2) {
+		if !config.CustomAttribute2.IsNull() && !plan.CustomAttribute2.IsUnknown() {
 			sp.CustomAttribute2 = plan.CustomAttribute2.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute3.IsNull() && !plan.CustomAttribute3.IsUnknown() && !plan.CustomAttribute3.Equal(state.CustomAttribute3) {
+		if !config.CustomAttribute3.IsNull() && !plan.CustomAttribute3.IsUnknown() {
 			sp.CustomAttribute3 = plan.CustomAttribute3.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute4.IsNull() && !plan.CustomAttribute4.IsUnknown() && !plan.CustomAttribute4.Equal(state.CustomAttribute4) {
+		if !config.CustomAttribute4.IsNull() && !plan.CustomAttribute4.IsUnknown() {
 			sp.CustomAttribute4 = plan.CustomAttribute4.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute5.IsNull() && !plan.CustomAttribute5.IsUnknown() && !plan.CustomAttribute5.Equal(state.CustomAttribute5) {
+		if !config.CustomAttribute5.IsNull() && !plan.CustomAttribute5.IsUnknown() {
 			sp.CustomAttribute5 = plan.CustomAttribute5.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute6.IsNull() && !plan.CustomAttribute6.IsUnknown() && !plan.CustomAttribute6.Equal(state.CustomAttribute6) {
+		if !config.CustomAttribute6.IsNull() && !plan.CustomAttribute6.IsUnknown() {
 			sp.CustomAttribute6 = plan.CustomAttribute6.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute7.IsNull() && !plan.CustomAttribute7.IsUnknown() && !plan.CustomAttribute7.Equal(state.CustomAttribute7) {
+		if !config.CustomAttribute7.IsNull() && !plan.CustomAttribute7.IsUnknown() {
 			sp.CustomAttribute7 = plan.CustomAttribute7.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute8.IsNull() && !plan.CustomAttribute8.IsUnknown() && !plan.CustomAttribute8.Equal(state.CustomAttribute8) {
+		if !config.CustomAttribute8.IsNull() && !plan.CustomAttribute8.IsUnknown() {
 			sp.CustomAttribute8 = plan.CustomAttribute8.ValueString()
 			followUp = true
 		}
-		if !config.CustomAttribute9.IsNull() && !plan.CustomAttribute9.IsUnknown() && !plan.CustomAttribute9.Equal(state.CustomAttribute9) {
+		if !config.CustomAttribute9.IsNull() && !plan.CustomAttribute9.IsUnknown() {
 			sp.CustomAttribute9 = plan.CustomAttribute9.ValueString()
 			followUp = true
 		}
-		if config.DataEncryptionPolicy.ValueString() != "" && !plan.DataEncryptionPolicy.IsUnknown() && !plan.DataEncryptionPolicy.Equal(state.DataEncryptionPolicy) {
+		if config.DataEncryptionPolicy.ValueString() != "" && !plan.DataEncryptionPolicy.IsUnknown() {
 			sp.DataEncryptionPolicy = objectParam(plan.DataEncryptionPolicy.ValueString())
 			followUp = true
 		}
-		if !config.EmailAddresses.IsNull() && !plan.EmailAddresses.IsUnknown() && !plan.EmailAddresses.Equal(state.EmailAddresses) {
-			if v := toStringSlice(ctx, plan.EmailAddresses, &resp.Diagnostics); len(v) > 0 {
-				sp.EmailAddresses = append([]string{}, v...)
-			} else {
-				sp.EmailAddresses = []string{}
-			}
+		if !config.EmailAddresses.IsNull() && !plan.EmailAddresses.IsUnknown() {
+			sp.EmailAddresses = append([]string{}, toStringSlice(ctx, plan.EmailAddresses, &fd)...)
 			followUp = true
 		}
-		if !config.EnableLitigationHoldForMigration.IsNull() && !plan.EnableLitigationHoldForMigration.IsUnknown() && !plan.EnableLitigationHoldForMigration.Equal(state.EnableLitigationHoldForMigration) {
+		if !config.EnableLitigationHoldForMigration.IsNull() && !plan.EnableLitigationHoldForMigration.IsUnknown() {
 			if !plan.EnableLitigationHoldForMigration.IsUnknown() {
 				sp.EnableLitigationHoldForMigration = plan.EnableLitigationHoldForMigration.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExchangeGuid.IsNull() && !plan.ExchangeGuid.IsUnknown() && !plan.ExchangeGuid.Equal(state.ExchangeGuid) {
+		if !config.ExchangeGuid.IsNull() && !plan.ExchangeGuid.IsUnknown() {
 			sp.ExchangeGuid = plan.ExchangeGuid.ValueString()
 			followUp = true
 		}
-		if !config.ExcludeFromAllHolds.IsNull() && !plan.ExcludeFromAllHolds.IsUnknown() && !plan.ExcludeFromAllHolds.Equal(state.ExcludeFromAllHolds) {
+		if !config.ExcludeFromAllHolds.IsNull() && !plan.ExcludeFromAllHolds.IsUnknown() {
 			if !plan.ExcludeFromAllHolds.IsUnknown() {
 				sp.ExcludeFromAllHolds = plan.ExcludeFromAllHolds.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExcludeFromAllOrgHolds.IsNull() && !plan.ExcludeFromAllOrgHolds.IsUnknown() && !plan.ExcludeFromAllOrgHolds.Equal(state.ExcludeFromAllOrgHolds) {
+		if !config.ExcludeFromAllOrgHolds.IsNull() && !plan.ExcludeFromAllOrgHolds.IsUnknown() {
 			if !plan.ExcludeFromAllOrgHolds.IsUnknown() {
 				sp.ExcludeFromAllOrgHolds = plan.ExcludeFromAllOrgHolds.ValueBoolPointer()
+				followUp = true
 			}
+		}
+		if !config.ExcludeFromOrgHolds.IsNull() && !plan.ExcludeFromOrgHolds.IsUnknown() {
+			sp.ExcludeFromOrgHolds = append([]string{}, toStringSlice(ctx, plan.ExcludeFromOrgHolds, &fd)...)
 			followUp = true
 		}
-		if !config.ExcludeFromOrgHolds.IsNull() && !plan.ExcludeFromOrgHolds.IsUnknown() && !plan.ExcludeFromOrgHolds.Equal(state.ExcludeFromOrgHolds) {
-			if v := toStringSlice(ctx, plan.ExcludeFromOrgHolds, &resp.Diagnostics); len(v) > 0 {
-				sp.ExcludeFromOrgHolds = append([]string{}, v...)
-			} else {
-				sp.ExcludeFromOrgHolds = []string{}
-			}
-			followUp = true
-		}
-		if !config.ExtensionCustomAttribute1.IsNull() && !plan.ExtensionCustomAttribute1.IsUnknown() && !plan.ExtensionCustomAttribute1.Equal(state.ExtensionCustomAttribute1) {
-			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute1, &resp.Diagnostics); len(v) > 0 {
+		if !config.ExtensionCustomAttribute1.IsNull() && !plan.ExtensionCustomAttribute1.IsUnknown() {
+			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute1, &fd); len(v) > 0 {
 				sp.ExtensionCustomAttribute1 = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.ExtensionCustomAttribute1, &resp.Diagnostics); len(rm) > 0 {
-					sp.ExtensionCustomAttribute1Delta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExtensionCustomAttribute2.IsNull() && !plan.ExtensionCustomAttribute2.IsUnknown() && !plan.ExtensionCustomAttribute2.Equal(state.ExtensionCustomAttribute2) {
-			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute2, &resp.Diagnostics); len(v) > 0 {
+		if !config.ExtensionCustomAttribute2.IsNull() && !plan.ExtensionCustomAttribute2.IsUnknown() {
+			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute2, &fd); len(v) > 0 {
 				sp.ExtensionCustomAttribute2 = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.ExtensionCustomAttribute2, &resp.Diagnostics); len(rm) > 0 {
-					sp.ExtensionCustomAttribute2Delta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExtensionCustomAttribute3.IsNull() && !plan.ExtensionCustomAttribute3.IsUnknown() && !plan.ExtensionCustomAttribute3.Equal(state.ExtensionCustomAttribute3) {
-			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute3, &resp.Diagnostics); len(v) > 0 {
+		if !config.ExtensionCustomAttribute3.IsNull() && !plan.ExtensionCustomAttribute3.IsUnknown() {
+			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute3, &fd); len(v) > 0 {
 				sp.ExtensionCustomAttribute3 = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.ExtensionCustomAttribute3, &resp.Diagnostics); len(rm) > 0 {
-					sp.ExtensionCustomAttribute3Delta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExtensionCustomAttribute4.IsNull() && !plan.ExtensionCustomAttribute4.IsUnknown() && !plan.ExtensionCustomAttribute4.Equal(state.ExtensionCustomAttribute4) {
-			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute4, &resp.Diagnostics); len(v) > 0 {
+		if !config.ExtensionCustomAttribute4.IsNull() && !plan.ExtensionCustomAttribute4.IsUnknown() {
+			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute4, &fd); len(v) > 0 {
 				sp.ExtensionCustomAttribute4 = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.ExtensionCustomAttribute4, &resp.Diagnostics); len(rm) > 0 {
-					sp.ExtensionCustomAttribute4Delta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ExtensionCustomAttribute5.IsNull() && !plan.ExtensionCustomAttribute5.IsUnknown() && !plan.ExtensionCustomAttribute5.Equal(state.ExtensionCustomAttribute5) {
-			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute5, &resp.Diagnostics); len(v) > 0 {
+		if !config.ExtensionCustomAttribute5.IsNull() && !plan.ExtensionCustomAttribute5.IsUnknown() {
+			if v := toStringSlice(ctx, plan.ExtensionCustomAttribute5, &fd); len(v) > 0 {
 				sp.ExtensionCustomAttribute5 = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.ExtensionCustomAttribute5, &resp.Diagnostics); len(rm) > 0 {
-					sp.ExtensionCustomAttribute5Delta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.ForceUpgrade.IsNull() && !plan.ForceUpgrade.IsUnknown() && !plan.ForceUpgrade.Equal(state.ForceUpgrade) {
+		if !config.ForceUpgrade.IsNull() && !plan.ForceUpgrade.IsUnknown() {
 			if !plan.ForceUpgrade.IsUnknown() {
 				sp.ForceUpgrade = plan.ForceUpgrade.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.GrantSendOnBehalfTo.IsNull() && !plan.GrantSendOnBehalfTo.IsUnknown() && !plan.GrantSendOnBehalfTo.Equal(state.GrantSendOnBehalfTo) {
-			if v := toStringSlice(ctx, plan.GrantSendOnBehalfTo, &resp.Diagnostics); len(v) > 0 {
+		if !config.GrantSendOnBehalfTo.IsNull() && !plan.GrantSendOnBehalfTo.IsUnknown() {
+			if v := toStringSlice(ctx, plan.GrantSendOnBehalfTo, &fd); len(v) > 0 {
 				sp.GrantSendOnBehalfTo = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.GrantSendOnBehalfTo, &resp.Diagnostics); len(rm) > 0 {
-					sp.GrantSendOnBehalfToDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.HiddenFromAddressListsEnabled.IsNull() && !plan.HiddenFromAddressListsEnabled.IsUnknown() && !plan.HiddenFromAddressListsEnabled.Equal(state.HiddenFromAddressListsEnabled) {
+		if !config.HiddenFromAddressListsEnabled.IsNull() && !plan.HiddenFromAddressListsEnabled.IsUnknown() {
 			if !plan.HiddenFromAddressListsEnabled.IsUnknown() {
 				sp.HiddenFromAddressListsEnabled = plan.HiddenFromAddressListsEnabled.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if config.JournalArchiveAddress.ValueString() != "" && !plan.JournalArchiveAddress.IsUnknown() && !plan.JournalArchiveAddress.Equal(state.JournalArchiveAddress) {
+		if config.JournalArchiveAddress.ValueString() != "" && !plan.JournalArchiveAddress.IsUnknown() {
 			sp.JournalArchiveAddress = objectParam(plan.JournalArchiveAddress.ValueString())
 			followUp = true
 		}
-		if !config.MailTip.IsNull() && !plan.MailTip.IsUnknown() && !plan.MailTip.Equal(state.MailTip) {
+		if !config.MailTip.IsNull() && !plan.MailTip.IsUnknown() {
 			sp.MailTip = plan.MailTip.ValueString()
 			followUp = true
 		}
-		if !config.MailTipTranslations.IsNull() && !plan.MailTipTranslations.IsUnknown() && !plan.MailTipTranslations.Equal(state.MailTipTranslations) {
-			if v := toStringSlice(ctx, plan.MailTipTranslations, &resp.Diagnostics); len(v) > 0 {
+		if !config.MailTipTranslations.IsNull() && !plan.MailTipTranslations.IsUnknown() {
+			if v := toStringSlice(ctx, plan.MailTipTranslations, &fd); len(v) > 0 {
 				sp.MailTipTranslations = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.MailTipTranslations, &resp.Diagnostics); len(rm) > 0 {
-					sp.MailTipTranslationsDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if config.MaxReceiveSize.ValueString() != "" && !plan.MaxReceiveSize.IsUnknown() && !plan.MaxReceiveSize.Equal(state.MaxReceiveSize) {
+		if config.MaxReceiveSize.ValueString() != "" && !plan.MaxReceiveSize.IsUnknown() {
 			sp.MaxReceiveSize = objectParam(plan.MaxReceiveSize.ValueString())
 			followUp = true
 		}
-		if config.MaxSendSize.ValueString() != "" && !plan.MaxSendSize.IsUnknown() && !plan.MaxSendSize.Equal(state.MaxSendSize) {
+		if config.MaxSendSize.ValueString() != "" && !plan.MaxSendSize.IsUnknown() {
 			sp.MaxSendSize = objectParam(plan.MaxSendSize.ValueString())
 			followUp = true
 		}
-		if !config.RecalculateInactiveMailUser.IsNull() && !plan.RecalculateInactiveMailUser.IsUnknown() && !plan.RecalculateInactiveMailUser.Equal(state.RecalculateInactiveMailUser) {
+		if !config.RecalculateInactiveMailUser.IsNull() && !plan.RecalculateInactiveMailUser.IsUnknown() {
 			if !plan.RecalculateInactiveMailUser.IsUnknown() {
 				sp.RecalculateInactiveMailUser = plan.RecalculateInactiveMailUser.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if config.RecipientLimits.ValueString() != "" && !plan.RecipientLimits.IsUnknown() && !plan.RecipientLimits.Equal(state.RecipientLimits) {
+		if config.RecipientLimits.ValueString() != "" && !plan.RecipientLimits.IsUnknown() {
 			sp.RecipientLimits = objectParam(plan.RecipientLimits.ValueString())
 			followUp = true
 		}
-		if !config.RejectMessagesFrom.IsNull() && !plan.RejectMessagesFrom.IsUnknown() && !plan.RejectMessagesFrom.Equal(state.RejectMessagesFrom) {
-			if v := toStringSlice(ctx, plan.RejectMessagesFrom, &resp.Diagnostics); len(v) > 0 {
+		if !config.RejectMessagesFrom.IsNull() && !plan.RejectMessagesFrom.IsUnknown() {
+			if v := toStringSlice(ctx, plan.RejectMessagesFrom, &fd); len(v) > 0 {
 				sp.RejectMessagesFrom = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.RejectMessagesFrom, &resp.Diagnostics); len(rm) > 0 {
-					sp.RejectMessagesFromDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RejectMessagesFromDLMembers.IsNull() && !plan.RejectMessagesFromDLMembers.IsUnknown() && !plan.RejectMessagesFromDLMembers.Equal(state.RejectMessagesFromDLMembers) {
-			if v := toStringSlice(ctx, plan.RejectMessagesFromDLMembers, &resp.Diagnostics); len(v) > 0 {
+		if !config.RejectMessagesFromDLMembers.IsNull() && !plan.RejectMessagesFromDLMembers.IsUnknown() {
+			if v := toStringSlice(ctx, plan.RejectMessagesFromDLMembers, &fd); len(v) > 0 {
 				sp.RejectMessagesFromDLMembers = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.RejectMessagesFromDLMembers, &resp.Diagnostics); len(rm) > 0 {
-					sp.RejectMessagesFromDLMembersDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RejectMessagesFromSendersOrMembers.IsNull() && !plan.RejectMessagesFromSendersOrMembers.IsUnknown() && !plan.RejectMessagesFromSendersOrMembers.Equal(state.RejectMessagesFromSendersOrMembers) {
-			if v := toStringSlice(ctx, plan.RejectMessagesFromSendersOrMembers, &resp.Diagnostics); len(v) > 0 {
+		if !config.RejectMessagesFromSendersOrMembers.IsNull() && !plan.RejectMessagesFromSendersOrMembers.IsUnknown() {
+			if v := toStringSlice(ctx, plan.RejectMessagesFromSendersOrMembers, &fd); len(v) > 0 {
 				sp.RejectMessagesFromSendersOrMembers = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.RejectMessagesFromSendersOrMembers, &resp.Diagnostics); len(rm) > 0 {
-					sp.RejectMessagesFromSendersOrMembersDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveComplianceTagHoldApplied.IsNull() && !plan.RemoveComplianceTagHoldApplied.IsUnknown() && !plan.RemoveComplianceTagHoldApplied.Equal(state.RemoveComplianceTagHoldApplied) {
+		if !config.RemoveComplianceTagHoldApplied.IsNull() && !plan.RemoveComplianceTagHoldApplied.IsUnknown() {
 			if !plan.RemoveComplianceTagHoldApplied.IsUnknown() {
 				sp.RemoveComplianceTagHoldApplied = plan.RemoveComplianceTagHoldApplied.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveDelayHoldApplied.IsNull() && !plan.RemoveDelayHoldApplied.IsUnknown() && !plan.RemoveDelayHoldApplied.Equal(state.RemoveDelayHoldApplied) {
+		if !config.RemoveDelayHoldApplied.IsNull() && !plan.RemoveDelayHoldApplied.IsUnknown() {
 			if !plan.RemoveDelayHoldApplied.IsUnknown() {
 				sp.RemoveDelayHoldApplied = plan.RemoveDelayHoldApplied.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveDelayReleaseHoldApplied.IsNull() && !plan.RemoveDelayReleaseHoldApplied.IsUnknown() && !plan.RemoveDelayReleaseHoldApplied.Equal(state.RemoveDelayReleaseHoldApplied) {
+		if !config.RemoveDelayReleaseHoldApplied.IsNull() && !plan.RemoveDelayReleaseHoldApplied.IsUnknown() {
 			if !plan.RemoveDelayReleaseHoldApplied.IsUnknown() {
 				sp.RemoveDelayReleaseHoldApplied = plan.RemoveDelayReleaseHoldApplied.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveDisabledArchive.IsNull() && !plan.RemoveDisabledArchive.IsUnknown() && !plan.RemoveDisabledArchive.Equal(state.RemoveDisabledArchive) {
+		if !config.RemoveDisabledArchive.IsNull() && !plan.RemoveDisabledArchive.IsUnknown() {
 			if !plan.RemoveDisabledArchive.IsUnknown() {
 				sp.RemoveDisabledArchive = plan.RemoveDisabledArchive.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveLitigationHoldEnabled.IsNull() && !plan.RemoveLitigationHoldEnabled.IsUnknown() && !plan.RemoveLitigationHoldEnabled.Equal(state.RemoveLitigationHoldEnabled) {
+		if !config.RemoveLitigationHoldEnabled.IsNull() && !plan.RemoveLitigationHoldEnabled.IsUnknown() {
 			if !plan.RemoveLitigationHoldEnabled.IsUnknown() {
 				sp.RemoveLitigationHoldEnabled = plan.RemoveLitigationHoldEnabled.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.RemoveMailboxProvisioningConstraint.IsNull() && !plan.RemoveMailboxProvisioningConstraint.IsUnknown() && !plan.RemoveMailboxProvisioningConstraint.Equal(state.RemoveMailboxProvisioningConstraint) {
+		if !config.RemoveMailboxProvisioningConstraint.IsNull() && !plan.RemoveMailboxProvisioningConstraint.IsUnknown() {
 			if !plan.RemoveMailboxProvisioningConstraint.IsUnknown() {
 				sp.RemoveMailboxProvisioningConstraint = plan.RemoveMailboxProvisioningConstraint.ValueBoolPointer()
+				followUp = true
 			}
+		}
+		if !config.RemoveOrphanedHolds.IsNull() && !plan.RemoveOrphanedHolds.IsUnknown() {
+			sp.RemoveOrphanedHolds = append([]string{}, toStringSlice(ctx, plan.RemoveOrphanedHolds, &fd)...)
 			followUp = true
 		}
-		if !config.RemoveOrphanedHolds.IsNull() && !plan.RemoveOrphanedHolds.IsUnknown() && !plan.RemoveOrphanedHolds.Equal(state.RemoveOrphanedHolds) {
-			if v := toStringSlice(ctx, plan.RemoveOrphanedHolds, &resp.Diagnostics); len(v) > 0 {
-				sp.RemoveOrphanedHolds = append([]string{}, v...)
-			} else {
-				sp.RemoveOrphanedHolds = []string{}
-			}
-			followUp = true
-		}
-		if !config.RequireSenderAuthenticationEnabled.IsNull() && !plan.RequireSenderAuthenticationEnabled.IsUnknown() && !plan.RequireSenderAuthenticationEnabled.Equal(state.RequireSenderAuthenticationEnabled) {
+		if !config.RequireSenderAuthenticationEnabled.IsNull() && !plan.RequireSenderAuthenticationEnabled.IsUnknown() {
 			if !plan.RequireSenderAuthenticationEnabled.IsUnknown() {
 				sp.RequireSenderAuthenticationEnabled = plan.RequireSenderAuthenticationEnabled.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.SimpleDisplayName.IsNull() && !plan.SimpleDisplayName.IsUnknown() && !plan.SimpleDisplayName.Equal(state.SimpleDisplayName) {
+		if !config.SimpleDisplayName.IsNull() && !plan.SimpleDisplayName.IsUnknown() {
 			sp.SimpleDisplayName = plan.SimpleDisplayName.ValueString()
 			followUp = true
 		}
-		if !config.UnblockForwardSyncPostCrossTenantMigration.IsNull() && !plan.UnblockForwardSyncPostCrossTenantMigration.IsUnknown() && !plan.UnblockForwardSyncPostCrossTenantMigration.Equal(state.UnblockForwardSyncPostCrossTenantMigration) {
+		if !config.UnblockForwardSyncPostCrossTenantMigration.IsNull() && !plan.UnblockForwardSyncPostCrossTenantMigration.IsUnknown() {
 			if !plan.UnblockForwardSyncPostCrossTenantMigration.IsUnknown() {
 				sp.UnblockForwardSyncPostCrossTenantMigration = plan.UnblockForwardSyncPostCrossTenantMigration.ValueBoolPointer()
+				followUp = true
 			}
-			followUp = true
 		}
-		if config.UseMapiRichTextFormat.ValueString() != "" && !plan.UseMapiRichTextFormat.IsUnknown() && !plan.UseMapiRichTextFormat.Equal(state.UseMapiRichTextFormat) {
+		if config.UseMapiRichTextFormat.ValueString() != "" && !plan.UseMapiRichTextFormat.IsUnknown() {
 			sp.UseMapiRichTextFormat = objectParam(plan.UseMapiRichTextFormat.ValueString())
 			followUp = true
 		}
-		if !config.UserCertificate.IsNull() && !plan.UserCertificate.IsUnknown() && !plan.UserCertificate.Equal(state.UserCertificate) {
-			if v := toStringSlice(ctx, plan.UserCertificate, &resp.Diagnostics); len(v) > 0 {
+		if !config.UserCertificate.IsNull() && !plan.UserCertificate.IsUnknown() {
+			if v := toStringSlice(ctx, plan.UserCertificate, &fd); len(v) > 0 {
 				sp.UserCertificate = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.UserCertificate, &resp.Diagnostics); len(rm) > 0 {
-					sp.UserCertificateDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if !config.UserSMimeCertificate.IsNull() && !plan.UserSMimeCertificate.IsUnknown() && !plan.UserSMimeCertificate.Equal(state.UserSMimeCertificate) {
-			if v := toStringSlice(ctx, plan.UserSMimeCertificate, &resp.Diagnostics); len(v) > 0 {
+		if !config.UserSMimeCertificate.IsNull() && !plan.UserSMimeCertificate.IsUnknown() {
+			if v := toStringSlice(ctx, plan.UserSMimeCertificate, &fd); len(v) > 0 {
 				sp.UserSMimeCertificate = append([]string{}, v...)
-			} else {
-				if rm := toStringSlice(ctx, state.UserSMimeCertificate, &resp.Diagnostics); len(rm) > 0 {
-					sp.UserSMimeCertificateDelta = listRemoveDelta(rm)
-				}
+				followUp = true
 			}
-			followUp = true
 		}
-		if config.WindowsEmailAddress.ValueString() != "" && !plan.WindowsEmailAddress.IsUnknown() && !plan.WindowsEmailAddress.Equal(state.WindowsEmailAddress) {
+		if config.WindowsEmailAddress.ValueString() != "" && !plan.WindowsEmailAddress.IsUnknown() {
 			sp.WindowsEmailAddress = objectParam(plan.WindowsEmailAddress.ValueString())
 			followUp = true
 		}
-		if followUp && !resp.Diagnostics.HasError() {
+		switch {
+		case fd.HasError():
+			for _, d := range fd.Errors() {
+				resp.Diagnostics.AddWarning("Set-MailUser after New-MailUser not sent", "The object was created, but a setting that only Set-MailUser accepts could not be converted, so none of them was applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+d.Summary()+": "+d.Detail())
+			}
+		case !followUp:
+		case ident == "":
+			resp.Diagnostics.AddWarning("Set-MailUser after New-MailUser not sent", "New-MailUser returned no identity, so the settings that only Set-MailUser accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update.")
+		default:
 			if _, err := resourcex.RetryWriteCall(ctx, consistency.Config{}, r.client.EXO.SetMailUser, sp, isNotFound); err != nil {
 				resp.Diagnostics.AddWarning("Set-MailUser after New-MailUser failed", "The object was created, but its settings that only Set-MailUser accepts were not applied. The state records the configured values; the next plan reads the real ones and shows the missing settings as an in-place update. Error: "+err.Error())
 			} else {
-				reflected := reconcile.ReflectsFields(map[string]types.String{
+				reflected = reconcile.ReflectsFields(map[string]types.String{
 					"ArchiveGuid":       cfg.ArchiveGuid,
 					"CustomAttribute1":  cfg.CustomAttribute1,
 					"CustomAttribute10": cfg.CustomAttribute10,
@@ -742,96 +664,102 @@ func (r *mailUserResource) Create(ctx context.Context, req resource.CreateReques
 					"MailTip":           cfg.MailTip,
 					"SimpleDisplayName": cfg.SimpleDisplayName,
 				}, getString)
-				if !cfg.EnableLitigationHoldForMigration.IsUnknown() && !cfg.EnableLitigationHoldForMigration.IsNull() && !cfg.EnableLitigationHoldForMigration.Equal(state.EnableLitigationHoldForMigration) {
+				if !cfg.EnableLitigationHoldForMigration.IsUnknown() && !cfg.EnableLitigationHoldForMigration.IsNull() {
 					prev, want := reflected, cfg.EnableLitigationHoldForMigration.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["EnableLitigationHoldForMigration"] == nil || getBool(obj, "EnableLitigationHoldForMigration") == want)
 					}
 				}
-				if !cfg.ExcludeFromAllHolds.IsUnknown() && !cfg.ExcludeFromAllHolds.IsNull() && !cfg.ExcludeFromAllHolds.Equal(state.ExcludeFromAllHolds) {
+				if !cfg.ExcludeFromAllHolds.IsUnknown() && !cfg.ExcludeFromAllHolds.IsNull() {
 					prev, want := reflected, cfg.ExcludeFromAllHolds.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["ExcludeFromAllHolds"] == nil || getBool(obj, "ExcludeFromAllHolds") == want)
 					}
 				}
-				if !cfg.ExcludeFromAllOrgHolds.IsUnknown() && !cfg.ExcludeFromAllOrgHolds.IsNull() && !cfg.ExcludeFromAllOrgHolds.Equal(state.ExcludeFromAllOrgHolds) {
+				if !cfg.ExcludeFromAllOrgHolds.IsUnknown() && !cfg.ExcludeFromAllOrgHolds.IsNull() {
 					prev, want := reflected, cfg.ExcludeFromAllOrgHolds.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["ExcludeFromAllOrgHolds"] == nil || getBool(obj, "ExcludeFromAllOrgHolds") == want)
 					}
 				}
-				if !cfg.ForceUpgrade.IsUnknown() && !cfg.ForceUpgrade.IsNull() && !cfg.ForceUpgrade.Equal(state.ForceUpgrade) {
+				if !cfg.ForceUpgrade.IsUnknown() && !cfg.ForceUpgrade.IsNull() {
 					prev, want := reflected, cfg.ForceUpgrade.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["ForceUpgrade"] == nil || getBool(obj, "ForceUpgrade") == want)
 					}
 				}
-				if !cfg.HiddenFromAddressListsEnabled.IsUnknown() && !cfg.HiddenFromAddressListsEnabled.IsNull() && !cfg.HiddenFromAddressListsEnabled.Equal(state.HiddenFromAddressListsEnabled) {
+				if !cfg.HiddenFromAddressListsEnabled.IsUnknown() && !cfg.HiddenFromAddressListsEnabled.IsNull() {
 					prev, want := reflected, cfg.HiddenFromAddressListsEnabled.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["HiddenFromAddressListsEnabled"] == nil || getBool(obj, "HiddenFromAddressListsEnabled") == want)
 					}
 				}
-				if !cfg.RecalculateInactiveMailUser.IsUnknown() && !cfg.RecalculateInactiveMailUser.IsNull() && !cfg.RecalculateInactiveMailUser.Equal(state.RecalculateInactiveMailUser) {
+				if !cfg.RecalculateInactiveMailUser.IsUnknown() && !cfg.RecalculateInactiveMailUser.IsNull() {
 					prev, want := reflected, cfg.RecalculateInactiveMailUser.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RecalculateInactiveMailUser"] == nil || getBool(obj, "RecalculateInactiveMailUser") == want)
 					}
 				}
-				if !cfg.RemoveComplianceTagHoldApplied.IsUnknown() && !cfg.RemoveComplianceTagHoldApplied.IsNull() && !cfg.RemoveComplianceTagHoldApplied.Equal(state.RemoveComplianceTagHoldApplied) {
+				if !cfg.RemoveComplianceTagHoldApplied.IsUnknown() && !cfg.RemoveComplianceTagHoldApplied.IsNull() {
 					prev, want := reflected, cfg.RemoveComplianceTagHoldApplied.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveComplianceTagHoldApplied"] == nil || getBool(obj, "RemoveComplianceTagHoldApplied") == want)
 					}
 				}
-				if !cfg.RemoveDelayHoldApplied.IsUnknown() && !cfg.RemoveDelayHoldApplied.IsNull() && !cfg.RemoveDelayHoldApplied.Equal(state.RemoveDelayHoldApplied) {
+				if !cfg.RemoveDelayHoldApplied.IsUnknown() && !cfg.RemoveDelayHoldApplied.IsNull() {
 					prev, want := reflected, cfg.RemoveDelayHoldApplied.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveDelayHoldApplied"] == nil || getBool(obj, "RemoveDelayHoldApplied") == want)
 					}
 				}
-				if !cfg.RemoveDelayReleaseHoldApplied.IsUnknown() && !cfg.RemoveDelayReleaseHoldApplied.IsNull() && !cfg.RemoveDelayReleaseHoldApplied.Equal(state.RemoveDelayReleaseHoldApplied) {
+				if !cfg.RemoveDelayReleaseHoldApplied.IsUnknown() && !cfg.RemoveDelayReleaseHoldApplied.IsNull() {
 					prev, want := reflected, cfg.RemoveDelayReleaseHoldApplied.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveDelayReleaseHoldApplied"] == nil || getBool(obj, "RemoveDelayReleaseHoldApplied") == want)
 					}
 				}
-				if !cfg.RemoveDisabledArchive.IsUnknown() && !cfg.RemoveDisabledArchive.IsNull() && !cfg.RemoveDisabledArchive.Equal(state.RemoveDisabledArchive) {
+				if !cfg.RemoveDisabledArchive.IsUnknown() && !cfg.RemoveDisabledArchive.IsNull() {
 					prev, want := reflected, cfg.RemoveDisabledArchive.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveDisabledArchive"] == nil || getBool(obj, "RemoveDisabledArchive") == want)
 					}
 				}
-				if !cfg.RemoveLitigationHoldEnabled.IsUnknown() && !cfg.RemoveLitigationHoldEnabled.IsNull() && !cfg.RemoveLitigationHoldEnabled.Equal(state.RemoveLitigationHoldEnabled) {
+				if !cfg.RemoveLitigationHoldEnabled.IsUnknown() && !cfg.RemoveLitigationHoldEnabled.IsNull() {
 					prev, want := reflected, cfg.RemoveLitigationHoldEnabled.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveLitigationHoldEnabled"] == nil || getBool(obj, "RemoveLitigationHoldEnabled") == want)
 					}
 				}
-				if !cfg.RemoveMailboxProvisioningConstraint.IsUnknown() && !cfg.RemoveMailboxProvisioningConstraint.IsNull() && !cfg.RemoveMailboxProvisioningConstraint.Equal(state.RemoveMailboxProvisioningConstraint) {
+				if !cfg.RemoveMailboxProvisioningConstraint.IsUnknown() && !cfg.RemoveMailboxProvisioningConstraint.IsNull() {
 					prev, want := reflected, cfg.RemoveMailboxProvisioningConstraint.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RemoveMailboxProvisioningConstraint"] == nil || getBool(obj, "RemoveMailboxProvisioningConstraint") == want)
 					}
 				}
-				if !cfg.RequireSenderAuthenticationEnabled.IsUnknown() && !cfg.RequireSenderAuthenticationEnabled.IsNull() && !cfg.RequireSenderAuthenticationEnabled.Equal(state.RequireSenderAuthenticationEnabled) {
+				if !cfg.RequireSenderAuthenticationEnabled.IsUnknown() && !cfg.RequireSenderAuthenticationEnabled.IsNull() {
 					prev, want := reflected, cfg.RequireSenderAuthenticationEnabled.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["RequireSenderAuthenticationEnabled"] == nil || getBool(obj, "RequireSenderAuthenticationEnabled") == want)
 					}
 				}
-				if !cfg.UnblockForwardSyncPostCrossTenantMigration.IsUnknown() && !cfg.UnblockForwardSyncPostCrossTenantMigration.IsNull() && !cfg.UnblockForwardSyncPostCrossTenantMigration.Equal(state.UnblockForwardSyncPostCrossTenantMigration) {
+				if !cfg.UnblockForwardSyncPostCrossTenantMigration.IsUnknown() && !cfg.UnblockForwardSyncPostCrossTenantMigration.IsNull() {
 					prev, want := reflected, cfg.UnblockForwardSyncPostCrossTenantMigration.ValueBool()
 					reflected = func(obj map[string]any) bool {
 						return prev(obj) && (obj["UnblockForwardSyncPostCrossTenantMigration"] == nil || getBool(obj, "UnblockForwardSyncPostCrossTenantMigration") == want)
 					}
 				}
-				var rd diag.Diagnostics
-				if !r.refresh(ctx, ident, created, &rd, reflected) && rd.HasError() {
-					resp.Diagnostics.AddWarning("Get-MailUser after Set-MailUser failed", "The object was created and Set-MailUser succeeded, but the object could not be read back. The state records the configured values; the next plan reads the real ones.")
-				}
 			}
 		}
+	}
+	if !r.refresh(ctx, ident, &plan, &resp.Diagnostics, reflected) {
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if obj == nil {
+			resp.Diagnostics.AddError("New-MailUser returned no object", "the cmdlet did not return the created object and it could not be read back")
+			return
+		}
+		readMailUser(ctx, obj, &plan)
 	}
 	r.reconcileState(&cfg, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
